@@ -3,7 +3,7 @@
 // the shell (Electron main / NW.js) passes in via window.__PRINT_NATS__ = { port, token } (or reads it from the
 // sidecar's <dataDir>/endpoint.json when the sidecar runs as a Windows service).
 import {
-  AppMessage, ConnectionEvent, ConsumerInfo, ConsumerSummary, DurableMessage, IpOverrides, JobEvent, PrintJob, PrinterAddressEvent, PrintNatsApi, PrintNatsConfig, PrinterConfig, RelayOrderHandler, Session, StatusEvent, Unsubscribe,
+  AppMessage, ConnectionEvent, ConsumerInfo, ConsumerSummary, DurableMessage, EventMessage, IpOverrides, JobEvent, PrintJob, PrinterAddressEvent, PrintNatsApi, PrintNatsConfig, PrinterConfig, RelayOrderHandler, Session, StatusEvent, Unsubscribe,
 } from './types';
 
 export * from './types';
@@ -258,15 +258,28 @@ export const PrintNats: PrintNatsApi = {
     await call('durable/stop', { durable });
   },
   onDurableMessage: (cb: (m: DurableMessage) => void) => listen('durable', cb),
-  // The backend event stream is not served by the web sidecar: menu updates and log requests keep arriving over the
-  // socket there. Registering is a no-op so shared app code can call it unconditionally.
-  startEventDurable: async () => undefined,
-  stopEventDurable: async () => undefined,
-  onEventMessage: () => () => undefined,
-  ackEvent: async () => undefined,
-  nakEvent: async () => undefined,
-  publishDeviceStatus: async () => false,
-  eventsConnected: async () => false,
+  startEventDurable: async ({ durable, filterSubject, deliverPolicy, maxDeliver, backoffMs, ackWaitMs }) => {
+    await call('event-durable/start', {
+      durable,
+      filterSubject,
+      deliverPolicy: deliverPolicy ?? 'all',
+      maxDeliver: maxDeliver ?? null,
+      backoffMs: backoffMs ?? null,
+      ackWaitMs: ackWaitMs ?? null,
+    });
+  },
+  stopEventDurable: async (durable: string) => {
+    await call('event-durable/stop', { durable });
+  },
+  onEventMessage: (cb: (m: EventMessage) => void) => listen('event', cb),
+  ackEvent: async (token: string) => {
+    await call('event-durable/ack', { token });
+  },
+  nakEvent: async (token: string, delayMs = 0) => {
+    await call('event-durable/nak', { token, delayMs });
+  },
+  publishDeviceStatus: (json: string) => call<boolean>('event-durable/device-status', { json }),
+  eventsConnected: () => call<boolean>('event-durable/connected'),
   ackDurable: async (token: string) => {
     await call('durable/ack', { token });
   },
