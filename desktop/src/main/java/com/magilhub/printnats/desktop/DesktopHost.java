@@ -55,6 +55,7 @@ public final class DesktopHost {
         if (config != null && instance == null) {
             com.magilhub.printnats.desktop.lan.DesktopLanServer.sync(dataDir, config.nats, sessionLocation(config), log);
             instance = build(config);
+            applyEventDurables(instance);
             instance.start();
         }
     }
@@ -66,7 +67,55 @@ public final class DesktopHost {
         // LAN mode master: the shop's local nats-server runs here (before the SDK connects to it on 127.0.0.1).
         com.magilhub.printnats.desktop.lan.DesktopLanServer.sync(dataDir, c.nats, sessionLocation(c), log);
         instance = build(c);
+        applyEventDurables(instance);
         instance.start();
+    }
+
+    private static final class EventDurableSpec {
+        final String filterSubject;
+        final com.magilhub.printnats.nats.DurableOptions options;
+        final com.magilhub.printnats.nats.DurableHandler handler;
+
+        EventDurableSpec(String filterSubject, com.magilhub.printnats.nats.DurableOptions options,
+                         com.magilhub.printnats.nats.DurableHandler handler) {
+            this.filterSubject = filterSubject;
+            this.options = options;
+            this.handler = handler;
+        }
+    }
+
+    private final java.util.Map<String, EventDurableSpec> eventDurables = new java.util.LinkedHashMap<>();
+
+    /** See {@link PrintNats#startEventDurable}; kept across SDK rebuilds (configure / restart). */
+    public void startEventDurable(String durable, String filterSubject,
+                                  com.magilhub.printnats.nats.DurableOptions options,
+                                  com.magilhub.printnats.nats.DurableHandler handler) throws Exception {
+        PrintNats s;
+        synchronized (this) {
+            eventDurables.put(durable, new EventDurableSpec(filterSubject, options, handler));
+            s = instance;
+        }
+        if (s == null) throw new IllegalStateException("PrintNats not configured — call configure first");
+        s.startEventDurable(durable, filterSubject, options, handler);
+    }
+
+    public void stopEventDurable(String durable) {
+        PrintNats s;
+        synchronized (this) {
+            eventDurables.remove(durable);
+            s = instance;
+        }
+        if (s != null) s.stopEventDurable(durable);
+    }
+
+    private void applyEventDurables(PrintNats s) {
+        for (java.util.Map.Entry<String, EventDurableSpec> e : eventDurables.entrySet()) {
+            try {
+                EventDurableSpec d = e.getValue();
+                s.startEventDurable(e.getKey(), d.filterSubject, d.options, d.handler);
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     public synchronized void stop() {
