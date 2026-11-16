@@ -163,8 +163,8 @@ public class ReceiptPayloadBuilderTest {
 
     /**
      * An Indian outlet's Zomato-via-UrbanPiper order carries aggregatorName / aggregatorOtp / aggregatorOrderId
-     * (printed as "Zomato OTP: ..." / "Zomato Order ID: ..." after the customer GST line); Swiggy does the same
-     * with its orderOtp. A US outlet or another channel emits none of the keys, and an app-provided value is kept.
+     * (printed as "Zomato OTP: ..." / "Zomato Order ID: ..." after the customer GST line); Swiggy gets the order id
+     * only (no OTP). A US outlet or another channel emits none of the keys, and an app-provided value is kept.
      */
     @Test
     public void zomatoAggregatorFields() {
@@ -177,7 +177,7 @@ public class ReceiptPayloadBuilderTest {
         }
         JsonObject sw = builder.build(zomatoOrder(true, "SWIGGY"), in, new FakeServices()).payload;
         assertEquals("Swiggy", s(sw, "aggregatorName"));
-        assertEquals("5566", s(sw, "aggregatorOtp"));
+        assertFalse("Swiggy prints no OTP", sw.has("aggregatorOtp"));
         assertEquals("7012345678", s(sw, "aggregatorOrderId"));
         for (JsonObject p : new JsonObject[]{
                 builder.build(zomatoOrder(true, "ZOMATO"), restaurant(), new FakeServices()).payload,

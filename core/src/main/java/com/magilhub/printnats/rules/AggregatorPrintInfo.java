@@ -10,7 +10,7 @@ import com.google.gson.JsonObject;
  * <p>Wire fields (shared with the app, which may set them itself): {@code aggregatorName}, {@code aggregatorOtp},
  * {@code aggregatorOrderId}. They are only derived for an outlet whose country is "IN" and an order whose
  * {@code orderSourceDetail} (a JSON string or an object) says {@code serviceProvider} = URBANPIPER and
- * {@code channel} = ZOMATO (OTP = {@code riderOtp}) or SWIGGY (OTP = {@code orderOtp}); every other payload
+ * {@code channel} = ZOMATO (OTP = {@code riderOtp}) or SWIGGY (no OTP — order id + QR only); every other payload
  * stays key-for-key identical.
  */
 public final class AggregatorPrintInfo {
@@ -49,7 +49,9 @@ public final class AggregatorPrintInfo {
             otp = trim(Json.str(d, "riderOtp"));
         } else if ("SWIGGY".equalsIgnoreCase(channel)) {
             name = SWIGGY;
-            otp = trim(Json.str(d, "orderOtp")); // UrbanPiper ext_platforms extras.order_otp
+            // Swiggy has no rider OTP; its order_otp (orderOtp) is a customer-side code and is never printed
+            // (user 2026-11-16). Swiggy prints the order id + its QR only.
+            otp = "";
         } else {
             return null;
         }
