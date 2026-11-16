@@ -24,6 +24,9 @@ public final class ThermalKotRenderer {
     /** Uniform gap (dots) after every Template-2/3/4/5 line via ESC J. */
     private static final int T4_LINE_GAP_DOTS = 15;
 
+    /** Module size (dots) of the aggregator order-id QR: a 21-33 module code is 147-231 dots, well inside 58mm's 384. */
+    static final int KOT_QR_MODULE_DOTS = 7;
+
     private ThermalKotRenderer() {
     }
 
@@ -140,6 +143,13 @@ public final class ThermalKotRenderer {
                     itemTextCase, true, false, nowMillis);
         }
         for (KotLineDesc d : lines) {
+            if (d.size == KotLineDesc.QR) {
+                // Aggregator order-id QR: printer-side QR (GS ( k), centred, sized to fit 58mm.
+                w.setAlign(EscPosWriter.TEXT_ALIGN_CENTER);
+                w.printQrCode(d.text, KOT_QR_MODULE_DOTS);
+                w.printText("\n", normal);
+                continue;
+            }
             w.setAlign(d.center ? EscPosWriter.TEXT_ALIGN_CENTER : EscPosWriter.TEXT_ALIGN_LEFT);
             byte[] size = sizeBytes(d.size, big, normal);
             if (d.red) {
@@ -256,6 +266,16 @@ public final class ThermalKotRenderer {
             w.printText("\n Pickup " + receipt.getEtaDate() + " \n", dw);
         }
         w.printText("\n" + orderNo + "\n", dw);
+        // Zomato (via UrbanPiper) rider OTP + channel order id, under the order / buzzer number.
+        if (receipt.aggregatorOtpLine() != null) {
+            w.printText("  " + receipt.aggregatorOtpLine() + "\n", dw);
+        }
+        if (receipt.aggregatorOrderIdLine() != null) {
+            w.printText("  " + receipt.aggregatorOrderIdLine() + "\n", dw);
+            // Centred (this header is centre-aligned since the top) printer-side QR of the order id.
+            w.printQrCode(receipt.getAggregatorOrderId().trim(), KOT_QR_MODULE_DOTS);
+            w.printText("\n", dw);
+        }
         if (notEmpty(receipt.getKotNo()) && notEmpty(receipt.getShowKotNumber())
                 && receipt.getShowKotNumber().equalsIgnoreCase("true")) {
             w.printText("\n", dw);

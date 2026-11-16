@@ -228,6 +228,17 @@ public final class KotLines {
         if (hasBuzzer && !orderHeader) {
             L.add(new KotLineDesc("  Buzzer #: " + receipt.getBuzzerNo(), itemSize, true, true));
         }
+        // Zomato (via UrbanPiper) rider OTP + channel order id, bold like the buzzer / Order # lines.
+        String aggIndent = orderHeader ? "" : "  ";
+        int aggSize = orderHeader ? keySize : itemSize;
+        if (receipt.aggregatorOtpLine() != null) {
+            L.add(new KotLineDesc(aggIndent + receipt.aggregatorOtpLine(), aggSize, true, true));
+        }
+        if (receipt.aggregatorOrderIdLine() != null) {
+            L.add(new KotLineDesc(aggIndent + receipt.aggregatorOrderIdLine(), aggSize, true, true));
+            // ...and a centred QR of the order id itself (plain text) right under it.
+            L.add(new KotLineDesc(receipt.getAggregatorOrderId().trim(), KotLineDesc.QR, true, false));
+        }
         if (orderHeader && !receipt.getIsAutoPrint()) {
             L.add(new KotLineDesc("*** REPRINT ***", keySize, true, true));
         }

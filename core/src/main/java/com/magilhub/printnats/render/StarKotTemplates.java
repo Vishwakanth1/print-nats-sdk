@@ -182,7 +182,7 @@ public final class StarKotTemplates {
                             : "") +
                     ((receipt.getBuzzerNo() != null && !receipt.getBuzzerNo().trim().isEmpty())
                             ? "\n  Buzzer #" + receipt.getBuzzerNo()
-                            : "");
+                            : "") + aggregatorSuffix(receipt);
             String orderDate = "\n " + receipt.getOrderDate();
 
            // builder.appendAlignment(StarSink.Align.Left);
@@ -754,7 +754,7 @@ public final class StarKotTemplates {
             String orderNoT2Line = "Order #: " + receipt.getOrderNo() +
                     ((receipt.getBuzzerNo() != null && !receipt.getBuzzerNo().trim().isEmpty())
                             ? "\n  Buzzer #: " + receipt.getBuzzerNo()
-                            : "");
+                            : "") + aggregatorSuffix(receipt);
             builder.append(orderNoT2Line.getBytes(encoding));
 
             builder.appendMultiple(("\n"+equalDashLine+"\n").getBytes(encoding), 1, 1);
@@ -1185,7 +1185,7 @@ public final class StarKotTemplates {
             String orderNoT3Line = "Order #: " + receipt.getOrderNo() +
                     ((receipt.getBuzzerNo() != null && !receipt.getBuzzerNo().trim().isEmpty())
                             ? "\n  Buzzer #: " + receipt.getBuzzerNo()
-                            : "");
+                            : "") + aggregatorSuffix(receipt);
             builder.appendInvert(orderNoT3Line.getBytes(encoding));
 
             builder.appendMultiple(("\n"+equalDashLine+"\n").getBytes(encoding), 1, 1);
@@ -1628,7 +1628,7 @@ public final class StarKotTemplates {
             String orderNoT4Line = "Order #: " + receipt.getOrderNo() +
                     ((receipt.getBuzzerNo() != null && !receipt.getBuzzerNo().trim().isEmpty())
                             ? "\n  Buzzer #: " + receipt.getBuzzerNo()
-                            : "");
+                            : "") + aggregatorSuffix(receipt);
             builder.appendInvert(orderNoT4Line.getBytes(encoding));
 
             builder.appendMultiple(("\n"+equalDashLine+"\n").getBytes(encoding), 1, 1);
@@ -1895,6 +1895,17 @@ public final class StarKotTemplates {
         if (invert) {
             builder.appendInvert(false);
         }
+    }
+
+    /**
+     * "\n  Zomato OTP: 1234\n  Zomato Order ID: 5678" (each line only when present) for Zomato-via-UrbanPiper
+     * orders, appended to the order / buzzer line so it prints in the same size and emphasis; "" otherwise.
+     */
+    static String aggregatorSuffix(Receipt receipt) {
+        StringBuilder sb = new StringBuilder();
+        if (receipt.aggregatorOtpLine() != null) sb.append("\n  ").append(receipt.aggregatorOtpLine());
+        if (receipt.aggregatorOrderIdLine() != null) sb.append("\n  ").append(receipt.aggregatorOrderIdLine());
+        return sb.toString();
     }
 
     /** At least one space, {@code count} when positive (Template 6 left/right padding). */
@@ -2382,7 +2393,7 @@ public final class StarKotTemplates {
             String orderNoT5Line = "Order #: " + receipt.getOrderNo() +
                     ((receipt.getBuzzerNo() != null && !receipt.getBuzzerNo().trim().isEmpty())
                             ? "\n  Buzzer #: " + receipt.getBuzzerNo()
-                            : "");
+                            : "") + aggregatorSuffix(receipt);
             appendT5Sized(builder, orderNoT5Line.getBytes(encoding), t5Mult, t5SizeBold || t6, true);
 
             builder.appendMultiple(("\n"+equalDashLine+"\n").getBytes(encoding), 1, 1);

@@ -164,6 +164,47 @@ public class Java2dReceiptRendererTest {
 
     // ---- misc --------------------------------------------------------------------------------------------------
 
+    // ---- aggregator (Zomato / Swiggy) OTP + order-id QR ---------------------------------------------------------
+
+    private static JsonObject withAggregator(JsonObject receipt) {
+        JsonObject r = receipt.deepCopy();
+        r.addProperty("aggregatorName", "Swiggy");
+        r.addProperty("aggregatorOtp", "5566");
+        r.addProperty("aggregatorOrderId", "7012345678");
+        return r;
+    }
+
+    private static int imageHeight(JsonObject receipt, boolean is58mm) {
+        RenderResult r = render(JobKind.RECEIPT, ReceiptFixtures.receiptPayload(receipt, false), is58mm);
+        assertFalse(r.skipReason, r.isSkipped());
+        return EscPosPreview.rasters(r.bytes).get(0).height;
+    }
+
+    /** Both image receipts grow by the two text lines plus the 40%-width QR (172 px on 58 mm, 230 on 80 mm). */
+    @Test
+    public void imageReceiptsDrawTheAggregatorLinesAndQr() {
+        for (JsonObject base : new JsonObject[]{ReceiptFixtures.fullReceipt(), ReceiptFixtures.tipReceipt()}) {
+            for (boolean is58mm : new boolean[]{true, false}) {
+                int qr = (int) ((is58mm ? 432 : 576) * 0.4f);
+                int grew = imageHeight(withAggregator(base), is58mm) - imageHeight(base, is58mm);
+                assertTrue("image receipt grew by " + grew + " px", grew >= qr);
+            }
+        }
+    }
+
+    /** Text receipt: the "Swiggy OTP" / "Swiggy Order ID" lines, then a raster QR image. */
+    @Test
+    public void textReceiptPrintsTheAggregatorLinesAndQr() {
+        RenderResult plain = render(JobKind.RECEIPT, ReceiptFixtures.receiptPayload(ReceiptFixtures.textReceipt(), true), true);
+        RenderResult r = render(JobKind.RECEIPT,
+                ReceiptFixtures.receiptPayload(withAggregator(ReceiptFixtures.textReceipt()), true), true);
+        assertFalse(r.skipReason, r.isSkipped());
+        String text = EscPosPreview.text(r.bytes);
+        assertTrue(text, text.contains("Swiggy OTP: 5566"));
+        assertTrue(text, text.contains("Swiggy Order ID: 7012345678"));
+        assertEquals(EscPosPreview.rasters(plain.bytes).size() + 1, EscPosPreview.rasters(r.bytes).size());
+    }
+
     @Test
     public void receiptWithoutJsonIsSkipped() {
         RenderResult r = render(JobKind.RECEIPT, "{\"textReceipt\":false}", true);

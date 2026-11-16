@@ -150,6 +150,54 @@ public class ReceiptPayloadBuilderTest {
         assertFalse(builder.build(paidOrder(), restaurant(), new FakeServices()).payload.has("customerGstNo"));
     }
 
+    // ---- 0a'. Zomato (via UrbanPiper) OTP / order id ------------------------------------------------
+
+    private static JsonObject zomatoOrder(boolean detailAsString, String channel) {
+        JsonObject o = paidOrder();
+        JsonObject d = j("{'serviceProvider':'UrbanPiper','channel':'" + channel + "','riderOtp':' 4821 ',"
+                + "'orderOtp':'5566','channelOrderId':'7012345678'}");
+        if (detailAsString) o.addProperty("orderSourceDetail", d.toString());
+        else o.add("orderSourceDetail", d);
+        return o;
+    }
+
+    /**
+     * An Indian outlet's Zomato-via-UrbanPiper order carries aggregatorName / aggregatorOtp / aggregatorOrderId
+     * (printed as "Zomato OTP: ..." / "Zomato Order ID: ..." after the customer GST line); Swiggy does the same
+     * with its orderOtp. A US outlet or another channel emits none of the keys, and an app-provided value is kept.
+     */
+    @Test
+    public void zomatoAggregatorFields() {
+        Restaurant in = new Restaurant(restaurantJson("IN"));
+        for (boolean asString : new boolean[]{true, false}) {
+            JsonObject p = builder.build(zomatoOrder(asString, "zomato"), in, new FakeServices()).payload;
+            assertEquals("Zomato", s(p, "aggregatorName"));
+            assertEquals("4821", s(p, "aggregatorOtp"));
+            assertEquals("7012345678", s(p, "aggregatorOrderId"));
+        }
+        JsonObject sw = builder.build(zomatoOrder(true, "SWIGGY"), in, new FakeServices()).payload;
+        assertEquals("Swiggy", s(sw, "aggregatorName"));
+        assertEquals("5566", s(sw, "aggregatorOtp"));
+        assertEquals("7012345678", s(sw, "aggregatorOrderId"));
+        for (JsonObject p : new JsonObject[]{
+                builder.build(zomatoOrder(true, "ZOMATO"), restaurant(), new FakeServices()).payload,
+                builder.build(zomatoOrder(true, "SWIGGY"), restaurant(), new FakeServices()).payload,
+                builder.build(zomatoOrder(true, "MAGICPIN"), in, new FakeServices()).payload}) {
+            assertFalse(p.has("aggregatorName"));
+            assertFalse(p.has("aggregatorOtp"));
+            assertFalse(p.has("aggregatorOrderId"));
+        }
+        // A US outlet's payload is key-for-key what it was without the source detail.
+        assertEquals(builder.build(paidOrder(), restaurant(), new FakeServices()).payload.keySet(),
+                builder.build(zomatoOrder(false, "ZOMATO"), restaurant(), new FakeServices()).payload.keySet());
+
+        JsonObject appSet = zomatoOrder(true, "ZOMATO");
+        appSet.addProperty("aggregatorOrderId", "APP-1");
+        JsonObject p = builder.build(appSet, in, new FakeServices()).payload;
+        assertEquals("APP-1", s(p, "aggregatorOrderId"));
+        assertFalse(p.has("aggregatorOtp"));
+    }
+
     // ---- 0b. Ref No of a renumbered offline order --------------------------------------------------
 
     /**

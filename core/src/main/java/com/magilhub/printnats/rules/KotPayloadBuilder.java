@@ -90,6 +90,7 @@ public final class KotPayloadBuilder {
         transactions(order, p);
         p.addProperty("templateNo", template);
         p.addProperty("buzzerNo", or(str(order, "buzzerNo"), ""));
+        AggregatorPrintInfo.apply(order, p, r.country()); // Zomato OTP / order id (IN only; else unchanged)
         p.addProperty("isEventOrder", String.valueOf(isEventOrder));
         return p;
     }
@@ -140,6 +141,7 @@ public final class KotPayloadBuilder {
         transactions(order, p);
         p.addProperty("templateNo", template);
         p.addProperty("buzzerNo", or(str(order, "buzzerNo"), ""));
+        AggregatorPrintInfo.apply(order, p, r.country()); // Zomato OTP / order id (IN only; else unchanged)
         return p;
     }
 

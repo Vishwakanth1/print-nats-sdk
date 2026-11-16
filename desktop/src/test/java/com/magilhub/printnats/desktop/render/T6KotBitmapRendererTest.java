@@ -105,4 +105,22 @@ public class T6KotBitmapRendererTest {
         // 432 px of 58 mm paper against 576 px of 80 mm — the same ticket, fewer bytes per row.
         assertTrue(res.bytes.length < renderT6(false).bytes.length);
     }
+
+    /** The Zomato / Swiggy order-id QR is drawn into the T6 bitmap, and the bitmap grows by (at least) its rows. */
+    @Test
+    public void aggregatorOrderIdQrIsDrawnAndCountedInTheHeight() {
+        Receipt r = t6Receipt();
+        r.setAggregatorName("Swiggy");
+        r.setAggregatorOtp("5566");
+        r.setAggregatorOrderId("7012345678");
+        RenderResult withQr = ThermalKotRenderer.render(r, "Tandoor", true, true, 0,
+                System.currentTimeMillis(), new T6KotBitmapRenderer());
+        assertFalse(withQr.isSkipped());
+        String ascii = new String(withQr.bytes, LATIN1);
+        assertTrue(ascii.contains(RASTER));
+        assertFalse("QR is raster, not a printer-side QR", ascii.contains("\u001D(k"));
+        // 58 mm: 432 px = 54 bytes per raster row; the QR square + gap alone is 236 rows.
+        int extra = withQr.bytes.length - renderT6(true).bytes.length;
+        assertTrue("bitmap grew by " + extra + " bytes", extra >= 236 * 54);
+    }
 }

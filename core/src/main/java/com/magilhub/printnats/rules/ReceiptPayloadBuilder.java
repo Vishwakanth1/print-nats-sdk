@@ -213,6 +213,10 @@ public final class ReceiptPayloadBuilder {
         if (truthy(offlineOrderNo) && jsLength(offlineOrderNo) > 0) {
             u.add("offlineOrderNo", offlineOrderNo.deepCopy());
         }
+        // Zomato (via UrbanPiper) rider OTP + channel order id for Indian outlets ("Zomato OTP: ..." /
+        // "Zomato Order ID: ..." after the customer GST line). Added only for those orders (and only when the app
+        // did not already set them), so every other payload stays key-for-key identical.
+        AggregatorPrintInfo.apply(order, u, restaurant.country());
         u.addProperty("paymentType", "IN".equals(restaurant.country()) ? paymentType.toString() : "");
         u.add("items", updatedItems);
         JsonArray totalsArr = new JsonArray();
