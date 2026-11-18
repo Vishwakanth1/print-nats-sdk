@@ -12,6 +12,8 @@ import com.magilhub.printnats.transport.TcpPrinterTransport;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Desktop counterpart of PrintNatsAndroid: one SDK instance built with desktop pieces, config persisted in
@@ -51,6 +53,49 @@ public final class DesktopHost {
     }
 
     /** Start from the saved config (if any). */
+    /** Longest a UI request waits for {@link #startSavedAsync} before it proceeds anyway. */
+    private static final long STARTUP_WAIT_MS = 45000;
+    /** Non-null once {@link #startSavedAsync} ran; released when the saved start finished (or failed). */
+    private volatile CountDownLatch startup;
+
+    /**
+     * {@link #startSaved} on a background thread. The sidecar reports READY right after its local HTTP server listens,
+     * so the shell never times out on the slow part (queue recovery, the LAN nats-server, NATS clients); a UI request
+     * that needs the SDK meanwhile waits for it here ({@link #awaitStartup}) instead of failing "not configured".
+     */
+    public void startSavedAsync() {
+        final CountDownLatch done = new CountDownLatch(1);
+        startup = done;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                long t0 = System.currentTimeMillis();
+                try {
+                    startSaved();
+                    log.append("nats_", "Saved config started in " + (System.currentTimeMillis() - t0) + " ms");
+                } catch (Throwable e) {
+                    log.append("nats_", "Saved config start failed: " + e);
+                } finally {
+                    done.countDown();
+                }
+            }
+        }, "print-nats-startup");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void awaitStartup() {
+        CountDownLatch l = startup;
+        if (l == null || l.getCount() == 0) return;
+        try {
+            if (!l.await(STARTUP_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                log.append("nats_", "Saved config still starting after " + STARTUP_WAIT_MS + " ms — request proceeds");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     public synchronized void startSaved() {
         if (config != null && instance == null) {
             com.magilhub.printnats.desktop.lan.DesktopLanServer.sync(dataDir, config.nats, sessionLocation(config), log);
@@ -59,14 +104,17 @@ public final class DesktopHost {
         }
     }
 
-    public synchronized void configure(PrintNatsConfig c) throws IOException {
-        this.config = c;
-        save();
-        if (instance != null) instance.stop();
-        // LAN mode master: the shop's local nats-server runs here (before the SDK connects to it on 127.0.0.1).
-        com.magilhub.printnats.desktop.lan.DesktopLanServer.sync(dataDir, c.nats, sessionLocation(c), log);
-        instance = build(c);
-        instance.start();
+    public void configure(PrintNatsConfig c) throws IOException {
+        awaitStartup();
+        synchronized (this) {
+            this.config = c;
+            save();
+            if (instance != null) instance.stop();
+            // LAN mode master: the shop's local nats-server runs here (before the SDK connects to it on 127.0.0.1).
+            com.magilhub.printnats.desktop.lan.DesktopLanServer.sync(dataDir, c.nats, sessionLocation(c), log);
+            instance = build(c);
+            instance.start();
+        }
     }
 
     public synchronized void stop() {
@@ -76,44 +124,65 @@ public final class DesktopHost {
     }
 
     /** The saved config (LAN status), or null before the first configure. */
-    public synchronized PrintNatsConfig config() {
-        return config;
+    public PrintNatsConfig config() {
+        awaitStartup();
+        synchronized (this) {
+            return config;
+        }
     }
 
-    public synchronized PrintNats sdk() {
-        if (instance == null) throw new IllegalStateException("PrintNats not configured — call configure first");
-        return instance;
+    public PrintNats sdk() {
+        awaitStartup();
+        synchronized (this) {
+            if (instance == null) throw new IllegalStateException("PrintNats not configured — call configure first");
+            return instance;
+        }
     }
 
-    public synchronized boolean isRunning() {
-        return instance != null;
+    public boolean isRunning() {
+        awaitStartup();
+        synchronized (this) {
+            return instance != null;
+        }
     }
 
-    public synchronized void setRestaurant(JsonObject restaurant) throws IOException {
-        requireConfig().restaurant = restaurant;
-        save();
-        if (instance != null) instance.setRestaurant(restaurant);
+    public void setRestaurant(JsonObject restaurant) throws IOException {
+        awaitStartup();
+        synchronized (this) {
+            requireConfig().restaurant = restaurant;
+            save();
+            if (instance != null) instance.setRestaurant(restaurant);
+        }
     }
 
-    public synchronized void setPrinters(List<PrinterConfig> printers) throws IOException {
-        requireConfig().printers = printers;
-        save();
-        if (instance != null) instance.setPrinters(printers);
+    public void setPrinters(List<PrinterConfig> printers) throws IOException {
+        awaitStartup();
+        synchronized (this) {
+            requireConfig().printers = printers;
+            save();
+            if (instance != null) instance.setPrinters(printers);
+        }
     }
 
-    public synchronized void setSession(Session session) throws IOException {
-        requireConfig().session = session;
-        save();
-        if (instance != null) instance.setSession(session);
+    public void setSession(Session session) throws IOException {
+        awaitStartup();
+        synchronized (this) {
+            requireConfig().session = session;
+            save();
+            if (instance != null) instance.setSession(session);
+        }
     }
 
-    public synchronized void setDevices(JsonArray devices) throws IOException {
-        PrintNatsConfig c = requireConfig();
-        if (devices == null || devices.size() == 0) return;
-        c.devices = devices;
-        c.applyDevices();
-        save();
-        if (instance != null) instance.setDevices(devices, c.restaurant);
+    public void setDevices(JsonArray devices) throws IOException {
+        awaitStartup();
+        synchronized (this) {
+            PrintNatsConfig c = requireConfig();
+            if (devices == null || devices.size() == 0) return;
+            c.devices = devices;
+            c.applyDevices();
+            save();
+            if (instance != null) instance.setDevices(devices, c.restaurant);
+        }
     }
 
     private static String sessionLocation(PrintNatsConfig c) {
