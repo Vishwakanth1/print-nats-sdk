@@ -376,10 +376,11 @@ public class ReceiptPayloadBuilderTest {
     @Test
     public void discountRowBecomesOneLinePerOffer() {
         JsonObject o = paidOrder();
-        o.add("totals", j("{'a':[{'code':'1.0','title':'Item Total','value':'22.00'},"
+        o.add("totals", j("{'a':[{'code':'1.0','title':'Item Total','value':'22.00','sortOrder':'1'},"
                 + "{'code':'6.0','title':'Discount','value':'3.00','sortOrder':'6'},"
-                + "{'code':'6.1','title':'Item Level Discount','value':'2.50'},"
-                + "{'code':'2.0','title':'Tax','value':'1.00'},{'code':'5.0','title':'Grand Total','value':'17.50'}]}")
+                + "{'code':'6.1','title':'Item Level Discount','value':'2.50','sortOrder':'6'},"
+                + "{'code':'2.0','title':'Tax','value':'1.00','sortOrder':'7'},"
+                + "{'code':'5.0','title':'Grand Total','value':'17.50','sortOrder':'9'}]}")
                 .getAsJsonArray("a"));
         o.add("offerDetails", j("{'a':[{'offerId':'O1','offerName':'Flat','offerCode':'SAVE3','offerAmount':3,'isItemLevel':false},"
                 + "{'offerId':'O2','offerName':'Item 5%','offerAmount':'1.25','isItemLevel':true},"
@@ -426,14 +427,71 @@ public class ReceiptPayloadBuilderTest {
         o.addProperty("splitId", "S2");
         JsonObject p = builder.build(o, restaurant(), svc).payload;
         List<String> t = titles(p);
-        assertEquals("Card Processing Fee=0.90", t.get(t.size() - 1));
-        assertEquals("9.0", s(p.getAsJsonArray("totals").get(t.size() - 1), "code"));
+        // Release-38 sort: paidOrder's rows carry no sortOrder (→ MAX_SAFE_INTEGER), so the fee row (sortOrder 8)
+        // comes first; the Grand Total is always last.
+        assertEquals(Arrays.asList("Card Processing Fee=0.90", "Item Total=20.00", "Tax=1.65", "Grand Total=21.65"), t);
+        assertEquals("9.0", s(p.getAsJsonArray("totals").get(0), "code"));
         assertTrue(svc.calls.contains("surcharge ORD-1:S2"));
 
         JsonObject o2 = paidOrder();
         o2.getAsJsonArray("totals").add(j("{'code':'9.5','title':' Card processing fee ','value':'0.90'}"));
         List<String> t2 = titles(builder.build(o2, restaurant(), svc).payload);
         assertEquals("existing row matched by title (trim, case-insensitive)", 4, t2.size());
+    }
+
+    // ---- 5b. Release-38 totals: sortOrder, Grand Total last, negative rows kept (2e87e136b) ----------
+
+    @Test
+    public void totalsSortBySortOrderWithGrandTotalLast() {
+        JsonObject o = paidOrder();
+        o.add("totals", j("{'a':[{'code':'5.0','title':'Grand Total','value':'26.65','sortOrder':'1'},"
+                + "{'code':'2.0','title':'Tax','value':'1.65','sortOrder':2},"
+                + "{'code':'9.0','title':'Processing Fee','value':'0.47','sortOrder':'5'},"
+                + "{'code':'1.0','title':'Item Total','value':'20.00','sortOrder':'1'},"
+                + "{'code':'3.0','title':'Tip','value':'4.53','sortOrder':'3'}]}").getAsJsonArray("a"));
+        List<String> t = titles(builder.build(o, restaurant(), new FakeServices()).payload);
+        assertEquals("sortOrder ascending, Grand Total last even with the lowest sortOrder",
+                Arrays.asList("Item Total=20.00", "Tax=1.65", "Tip=4.53", "Processing Fee=0.47", "Grand Total=26.65"), t);
+    }
+
+    @Test
+    public void totalsWithoutSortOrderKeepServerOrderAfterSortedRows() {
+        JsonObject o = paidOrder();
+        o.add("totals", j("{'a':[{'code':'5.0','title':'Grand Total','value':'25.65'},"
+                + "{'code':'3.0','title':'Tip','value':'4.00'},"
+                + "{'code':'1.0','title':'Item Total','value':'20.00','sortOrder':'1'},"
+                + "{'code':'2.0','title':'Tax','value':'1.65','sortOrder':'x'}]}").getAsJsonArray("a"));
+        List<String> t = titles(builder.build(o, restaurant(), new FakeServices()).payload);
+        assertEquals("no / non-numeric sortOrder → MAX_SAFE_INTEGER, server order between them",
+                Arrays.asList("Item Total=20.00", "Tip=4.00", "Tax=1.65", "Grand Total=25.65"), t);
+    }
+
+    @Test
+    public void negativeRowsKeptZeroRowsDropped() {
+        JsonObject o = paidOrder();
+        o.add("totals", j("{'a':[{'code':'1.0','title':'Item Total','value':'20.00','sortOrder':'1'},"
+                + "{'code':'10','title':'Redeemed','value':'-2.00','sortOrder':'7'},"
+                + "{'code':'7.0','title':'Adjustment','value':'-0.004','sortOrder':'7'},"
+                + "{'code':'8.0','title':'Service Fee','value':'0.00','sortOrder':'8'},"
+                + "{'code':'6.0','title':'Discount','value':'-0.01','sortOrder':'6'},"
+                + "{'code':'5.0','title':'Grand Total','value':'17.99','sortOrder':'9'}]}").getAsJsonArray("a"));
+        List<String> t = titles(builder.build(o, restaurant(), new FakeServices()).payload);
+        assertEquals("|value| >= 0.005 kept (negatives too); 0 and -0.004 dropped",
+                Arrays.asList("Item Total=20.00", "Discount=-0.01", "Redeemed=-2.00", "Grand Total=17.99"), t);
+    }
+
+    @Test
+    public void tabletPositiveRedeemedRowKeptInSortOrder() {
+        // maghilOrder orderTotalsBuilder: code 10 stored POSITIVE, sortOrder 7 (same as Discount); the renderer
+        // brackets it by code (PrintUtil.isBracketedTotal), the payload keeps the value as it is.
+        JsonObject o = paidOrder();
+        o.add("totals", j("{'a':[{'code':5,'title':'Grand Total','value':'19.65','sortOrder':9},"
+                + "{'code':10,'title':'Redeemed','value':'2.00','sortOrder':7},"
+                + "{'code':2,'title':'Tax','value':'1.65','sortOrder':2},"
+                + "{'code':1,'title':'Item Total','value':'20.00','sortOrder':1}]}").getAsJsonArray("a"));
+        JsonObject p = builder.build(o, restaurant(), new FakeServices()).payload;
+        assertEquals(Arrays.asList("Item Total=20.00", "Tax=1.65", "Redeemed=2.00", "Grand Total=19.65"), titles(p));
+        assertEquals("10", s(p.getAsJsonArray("totals").get(2), "code"));
     }
 
     // ---- 6. void / refund lists gated by flags ---------------------------------------------------

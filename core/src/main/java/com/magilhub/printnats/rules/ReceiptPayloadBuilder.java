@@ -163,8 +163,11 @@ public final class ReceiptPayloadBuilder {
                            : (truthy(get(order, "itemTax")) || indiaTaxRowValue(orderTotals) > 0))) {
             indiaDineInTotals(order, rd, orderTotals, updatedTotal, dineIn);
         } else {
+            // MerchantApp Release-38 (2e87e136b): every bill component prints by its own title; only 0 rows are
+            // skipped. Negative rows (e.g. a redemption) stay and print in brackets (was `value >= 0.01`).
             for (JsonElement t : orderTotals) {
-                if (Js.parseFloat(get(t, "value")) >= 0.01) updatedTotal.add(t.getAsJsonObject());
+                double value = Js.parseFloat(get(t, "value"));
+                if (Js.isFinite(value) && Math.abs(value) >= 0.005) updatedTotal.add(t.getAsJsonObject());
             }
             boolean hasSurchargeLine = false;
             for (JsonObject t : updatedTotal) {
@@ -184,6 +187,7 @@ public final class ReceiptPayloadBuilder {
             if (cp > 0 && !hasSurchargeLine) {
                 updatedTotal.add(totalRow("9.0", "Card Processing Fee", Js.toFixed(cp, 2), "8", "cp-surcharge"));
             }
+            sortTotalsGrandTotalLast(updatedTotal);
         }
         updatedTotal = discountPerOffer(order, orderTotals, updatedTotal, restaurant.country());
 
@@ -420,6 +424,35 @@ public final class ReceiptPayloadBuilder {
             out.add(totalRow("4", "SGST" + suffix, value, "4", "4"));
         }
         out.add(totalRow("7", "Grand Total", Js.toFixed(orderTotal, 2), "7", "7"));
+    }
+
+    /**
+     * MerchantApp Release-38 (2e87e136b, printNetworkReceipt non-IN path): print in the server's sortOrder with the
+     * Grand Total always last. A row without a numeric sortOrder sorts after the ones that have one
+     * (Number.MAX_SAFE_INTEGER); ties keep the server order (List.sort is stable).
+     */
+    static void sortTotalsGrandTotalLast(List<JsonObject> totals) {
+        java.util.Collections.sort(totals, new java.util.Comparator<JsonObject>() {
+            @Override
+            public int compare(JsonObject a, JsonObject b) {
+                int byGrandTotal = Boolean.compare(isGrandTotalTitle(a), isGrandTotalTitle(b));
+                if (byGrandTotal != 0) return byGrandTotal;
+                return Double.compare(totalSortKey(a), totalSortKey(b));
+            }
+        });
+    }
+
+    /** (total.title || '').trim().toLowerCase() === 'grand total' */
+    private static boolean isGrandTotalTitle(JsonObject t) {
+        JsonElement title = t.get("title");
+        return "grand total".equals(truthy(title) ? Js.trim(string(title)).toLowerCase(java.util.Locale.ROOT) : "");
+    }
+
+    /** parseFloat(String(total.sortOrder ?? '')), Number.MAX_SAFE_INTEGER when not finite. */
+    private static double totalSortKey(JsonObject t) {
+        JsonElement so = t.get("sortOrder");
+        double key = Js.isNullish(so) ? Double.NaN : Js.parseFloat(so);
+        return Js.isFinite(key) ? key : 9007199254740991d;
     }
 
     private static JsonObject totalRow(String code, String title, String value, String sortOrder, String id) {

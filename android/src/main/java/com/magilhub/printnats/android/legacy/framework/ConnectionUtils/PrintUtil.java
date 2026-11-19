@@ -1223,8 +1223,8 @@ public class PrintUtil {
             for (Total total : receipt.getTotals()) {
                 if (!total.getTitle().equals("Grand Total")) {
                     printerCommands.setAlign(EscPosPrinterCommands.TEXT_ALIGN_LEFT);
-                    String value = isLoyaltyRedeemedTotalCode(total.getCode())
-                            ? formatLoyaltyRedeemedTotalValue(total.getValue(), receiptCurrencySymbol)
+                    String value = isBracketedTotal(total.getCode(), total.getValue())
+                            ? formatBracketedTotalValue(total.getValue(), receiptCurrencySymbol)
                             : isPlainNumericValue(total.getValue())
                                 ? String.format("%8.2f", Float.parseFloat(total.getValue()))
                                 : (total.getValue() != null ? total.getValue().trim() : "");
@@ -1667,6 +1667,58 @@ public class PrintUtil {
         if (v == null) return false;
         String t = v.trim();
         return !t.isEmpty() && t.matches("-?\\d+(\\.\\d+)?");
+    }
+
+    // MerchantApp Release-38 PrintUtil.isBracketedTotal: the loyalty redemption (totals code 10) and any negative
+    // total print as a deduction, "($0.03)" from the absolute value, never "$-0.03". Code 9 is the Card
+    // Processing Fee, a charge: never bracketed (isLoyaltyRedeemedTotalCode above still says 9.0, from
+    // Release-27.4; the receipt renderers use isBracketedTotal instead). The tablet (maghilOrder) stores the
+    // code-10 value POSITIVE, so the code marks it, not the sign.
+    private static boolean isRedeemedTotalCode(String code) {
+        if (code == null) {
+            return false;
+        }
+        try {
+            return Double.compare(Double.parseDouble(code.trim()), 10.0d) == 0;
+        } catch (Exception exception) {
+            return "10".equals(code.trim());
+        }
+    }
+
+    static boolean isNegativeTotalValue(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            return Double.parseDouble(value.trim()) < 0;
+        } catch (Exception exception) {
+            return false;
+        }
+    }
+
+    static boolean isBracketedTotal(String code, String value) {
+        return isRedeemedTotalCode(code) || isNegativeTotalValue(value);
+    }
+
+    /**
+     * "(" + currency + |value| (2 dp) + ")". A value that already arrives as bracketed text (the host's JS built
+     * "($12.00)", maghilOrder offerReceipt.bracketDeduction) is printed as it is, never "(($12.00))"; other text
+     * gets the brackets around it with a leading minus dropped (same as bracketDeduction).
+     */
+    static String formatBracketedTotalValue(String value, String currencySymbol) {
+        String t = value == null ? "" : value.trim();
+        if (t.startsWith("(") && t.endsWith(")")) {
+            return t;
+        }
+        double amount = 0.0d;
+        if (!t.isEmpty()) {
+            try {
+                amount = Math.abs(Double.parseDouble(t));
+            } catch (NumberFormatException notANumber) {
+                return "(" + t.replaceFirst("^-\\s*", "").replaceFirst("^([^\\d]*)-", "$1") + ")";
+            }
+        }
+        return "(" + (currencySymbol == null ? "" : currencySymbol) + String.format("%.2f", amount) + ")";
     }
 
     private static List<String> wrapText22(String text, Paint paint, float maxWidth) {
@@ -4172,10 +4224,10 @@ public class PrintUtil {
                     if (total == null) continue;
                     String title = total.getTitle() != null ? total.getTitle() : "";
                     if (!title.equalsIgnoreCase("Grand Total") && !title.equalsIgnoreCase("TOTAL")) {
-                        boolean isLoyaltyRedeemed = isLoyaltyRedeemedTotalCode(total.getCode());
+                        boolean isLoyaltyRedeemed = isBracketedTotal(total.getCode(), total.getValue());
                         boolean valueIsNumeric = isPlainNumericValue(total.getValue());
                         String value = isLoyaltyRedeemed
-                                ? formatLoyaltyRedeemedTotalValue(total.getValue(), currencySymbol)
+                                ? formatBracketedTotalValue(total.getValue(), currencySymbol)
                                 : valueIsNumeric
                                     ? String.format("%.2f", Double.parseDouble(total.getValue()))
                                     : (total.getValue() != null ? total.getValue().trim() : "0.00");
@@ -5697,7 +5749,10 @@ public class PrintUtil {
                     
                     String title = total.getTitle() != null ? total.getTitle() : "";
                     if (!title.equalsIgnoreCase("Grand Total") && !title.equalsIgnoreCase("TOTAL")) {
-                        String value = isPlainNumericValue(total.getValue())
+                        // Release-38: a negative row (and here the code-10 redemption too) prints "(1.00)".
+                        String value = isBracketedTotal(total.getCode(), total.getValue())
+                                ? formatBracketedTotalValue(total.getValue(), "")
+                                : isPlainNumericValue(total.getValue())
                                 ? String.format("%.2f", Double.parseDouble(total.getValue()))
                                 : (total.getValue() != null ? total.getValue().trim() : "0.00");
                         int valueLength = value.length();

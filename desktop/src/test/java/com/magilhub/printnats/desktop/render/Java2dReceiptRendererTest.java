@@ -125,6 +125,41 @@ public class Java2dReceiptRendererTest {
         }
     }
 
+    /**
+     * Release-38 totals on the text receipt: code 10 (tablet: positive) and negative rows print "($x.xx)";
+     * the Card Processing Fee (code 9) does not; a value that arrives as "($3.00)" is not bracketed twice.
+     */
+    @Test
+    public void textReceiptBracketsRedeemedAndNegativeRows() throws Exception {
+        JsonObject receipt = ReceiptFixtures.textReceipt();
+        receipt.addProperty("countryCd", "US");
+        com.google.gson.JsonArray totals = new com.google.gson.JsonArray();
+        totals.add(ReceiptFixtures.total("Item Total", "57.75", "1.0"));
+        totals.add(ReceiptFixtures.total("Redeemed", "2.00", "10"));
+        totals.add(ReceiptFixtures.total("Adjustment", "-1.50", "7.0"));
+        totals.add(ReceiptFixtures.total("Card Processing Fee", "0.47", "9.0"));
+        totals.add(ReceiptFixtures.total("Stars Redeemed", "($3.00)", "10"));
+        totals.add(ReceiptFixtures.total("Grand Total", "51.72", "5.0"));
+        receipt.add("totals", totals);
+        for (boolean is58mm : new boolean[]{true, false}) {
+            RenderResult r = render(JobKind.RECEIPT, ReceiptFixtures.receiptPayload(receipt, true), is58mm);
+            assertFalse(r.skipReason, r.isSkipped());
+            String text = EscPosPreview.text(r.bytes);
+            assertTrue(text, text.contains("($2.00)"));
+            assertTrue(text, text.contains("($1.50)"));
+            assertTrue(text, text.contains("($3.00)"));
+            assertFalse(text, text.contains("(($3.00)"));
+            assertFalse(text, text.contains("$-1.50") || text.contains(" -1.50"));
+            assertFalse("code 9 is a charge", text.contains("($0.47)"));
+            assertTrue(text, text.contains("0.47"));
+            assertTrue(text, text.contains("51.72"));
+        }
+        // Image receipt: same rows render without throwing (the pre-bracketed value is not parsed as a number).
+        RenderResult img = render(JobKind.RECEIPT, ReceiptFixtures.receiptPayload(receipt, false), false);
+        assertFalse(img.skipReason, img.isSkipped());
+        assertEquals("receipt-image", img.layout);
+    }
+
     // ---- EOD ---------------------------------------------------------------------------------------------------
 
     @Test
