@@ -40,6 +40,106 @@ public final class DesktopHost {
         return log;
     }
 
+    // ---- host state kept across SDK rebuilds (Android parity: PrintNatsAndroid.applyHostState) ----------------------
+    //
+    // configure() builds a NEW PrintNats instance. The page's durable consumer (the tablet-sync stream, OFFSYNC), its
+    // streams and its app subjects lived only in the old instance, so after a reconfigure the desktop stopped
+    // receiving the other devices' changes unless the page happened to re-register them in time — a table checked out
+    // on a tablet stayed occupied on the desktop with no internet (online, the cloud pull hid it). Android keeps the
+    // same registry and re-applies it on every rebuild; this is the desktop copy.
+
+    private static final class DurableSpec {
+        final String stream;
+        final String filterSubject;
+        final boolean deliverNew;
+        final com.magilhub.printnats.nats.DurableHandler handler;
+
+        DurableSpec(String stream, String filterSubject, boolean deliverNew,
+                    com.magilhub.printnats.nats.DurableHandler handler) {
+            this.stream = stream;
+            this.filterSubject = filterSubject;
+            this.deliverNew = deliverNew;
+            this.handler = handler;
+        }
+    }
+
+    private final java.util.Set<String> appSubjects = new java.util.LinkedHashSet<>();
+    /** name → {subjects, maxAgeMs}. */
+    private final java.util.Map<String, Object[]> streams = new java.util.LinkedHashMap<>();
+    private final java.util.Map<String, DurableSpec> durables = new java.util.LinkedHashMap<>();
+
+    /** New instance, not started yet: only registers — bound / applied on its first connect. Call under the lock. */
+    private void applyHostState(PrintNats s) {
+        for (String subject : appSubjects) s.subscribeApp(subject);
+        for (java.util.Map.Entry<String, Object[]> e : streams.entrySet()) {
+            try {
+                @SuppressWarnings("unchecked")
+                List<String> subjects = (List<String>) e.getValue()[0];
+                s.ensureStream(e.getKey(), subjects, (Long) e.getValue()[1]);
+            } catch (Exception notConnectedYet) {
+                // remembered by the client; applied on connect
+            }
+        }
+        for (java.util.Map.Entry<String, DurableSpec> e : durables.entrySet()) {
+            try {
+                DurableSpec d = e.getValue();
+                s.startDurable(d.stream, e.getKey(), d.filterSubject, d.deliverNew, d.handler);
+            } catch (Exception ignored) {
+                // registered; bound on connect
+            }
+        }
+        if (!durables.isEmpty()) log.append("nats_", "Re-registered " + durables.size() + " durable(s) on the new SDK instance");
+    }
+
+    /** See {@link PrintNats#ensureStream}; remembered for rebuilt instances. Throws when not connected. */
+    public void ensureStream(String name, List<String> subjects, long maxAgeMs) throws Exception {
+        synchronized (this) {
+            streams.put(name, new Object[]{new java.util.ArrayList<>(subjects), maxAgeMs});
+        }
+        sdk().ensureStream(name, subjects, maxAgeMs); // network: outside the host lock
+    }
+
+    /** See {@link PrintNats#startDurable}; kept across SDK rebuilds (configure). */
+    public void startDurable(String stream, String durable, String filterSubject, boolean deliverNew,
+                             com.magilhub.printnats.nats.DurableHandler handler) throws Exception {
+        synchronized (this) {
+            durables.put(durable, new DurableSpec(stream, filterSubject, deliverNew, handler));
+        }
+        sdk().startDurable(stream, durable, filterSubject, deliverNew, handler);
+    }
+
+    public void stopDurable(String durable) {
+        PrintNats s;
+        synchronized (this) {
+            durables.remove(durable);
+            s = instance;
+        }
+        if (s != null) s.stopDurable(durable);
+    }
+
+    /** Delete on the server and forget it locally (so a rebuild doesn't re-create it). */
+    public boolean deleteConsumer(String stream, String durable) throws Exception {
+        synchronized (this) {
+            DurableSpec d = durables.get(durable);
+            if (d != null && d.stream.equals(stream)) durables.remove(durable);
+        }
+        return sdk().deleteConsumer(stream, durable);
+    }
+
+    public void subscribeApp(String subject) {
+        synchronized (this) {
+            appSubjects.add(subject);
+        }
+        sdk().subscribeApp(subject);
+    }
+
+    public void unsubscribeApp(String subject) {
+        synchronized (this) {
+            appSubjects.remove(subject);
+        }
+        sdk().unsubscribeApp(subject);
+    }
+
     private com.magilhub.printnats.pipeline.RelayOrderHook relayOrderHook;
 
     /** Master: host hook for relayed orders (the page's onRelayOrder through LocalServer). Applied now and on rebuild. */
@@ -100,6 +200,7 @@ public final class DesktopHost {
         if (config != null && instance == null) {
             com.magilhub.printnats.desktop.lan.DesktopLanServer.sync(dataDir, config.nats, sessionLocation(config), log);
             instance = build(config);
+            applyHostState(instance);
             instance.start();
         }
     }
@@ -113,6 +214,7 @@ public final class DesktopHost {
             // LAN mode master: the shop's local nats-server runs here (before the SDK connects to it on 127.0.0.1).
             com.magilhub.printnats.desktop.lan.DesktopLanServer.sync(dataDir, c.nats, sessionLocation(c), log);
             instance = build(c);
+            applyHostState(instance);
             instance.start();
         }
     }

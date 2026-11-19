@@ -413,7 +413,7 @@ public final class LocalServer {
                 JsonObject o = json.getAsJsonObject();
                 List<String> subjects = new java.util.ArrayList<>();
                 for (JsonElement e : o.getAsJsonArray("subjects")) subjects.add(e.getAsString());
-                host.sdk().ensureStream(str(o, "name"), subjects, o.get("maxAgeMs").getAsLong());
+                host.ensureStream(str(o, "name"), subjects, o.get("maxAgeMs").getAsLong());
                 return true;
             }
             case "durable/publish": {
@@ -423,12 +423,13 @@ public final class LocalServer {
             }
             case "durable/start": {
                 JsonObject o = json.getAsJsonObject();
-                host.sdk().startDurable(str(o, "stream"), str(o, "durable"), str(o, "filterSubject"),
+                // Through the host: it re-registers the durable on every rebuilt SDK instance (configure).
+                host.startDurable(str(o, "stream"), str(o, "durable"), str(o, "filterSubject"),
                         "new".equals(str(o, "deliverPolicy")), this::onDurableMessage);
                 return true;
             }
             case "durable/stop":
-                host.sdk().stopDurable(str(json.getAsJsonObject(), "durable"));
+                host.stopDurable(str(json.getAsJsonObject(), "durable"));
                 return true;
             case "durable/ack":
                 return host.isRunning() && host.sdk().ackDurable(str(json.getAsJsonObject(), "token"));
@@ -451,7 +452,7 @@ public final class LocalServer {
             }
             case "durable/delete": {
                 JsonObject o = json.getAsJsonObject();
-                return host.sdk().deleteConsumer(str(o, "stream"), str(o, "durable"));
+                return host.deleteConsumer(str(o, "stream"), str(o, "durable"));
             }
             // ---- LAN mode (desktop master runs the shop's local nats-server) ----
             case "lan/token": {
@@ -523,10 +524,10 @@ public final class LocalServer {
                 return host.sdk().publishApp(str(json, "subject"),
                         String.valueOf(str(json, "data")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             case "app/subscribe":
-                host.sdk().subscribeApp(str(json, "subject"));
+                host.subscribeApp(str(json, "subject"));
                 return true;
             case "app/unsubscribe":
-                host.sdk().unsubscribeApp(str(json, "subject"));
+                host.unsubscribeApp(str(json, "subject"));
                 return true;
             case "messages/submit":
                 return host.sdk().submitMessage(str(json, "messageType"), str(json, "messageData"), str(json, "messageId"));
