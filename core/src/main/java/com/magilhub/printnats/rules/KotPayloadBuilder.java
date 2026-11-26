@@ -210,6 +210,8 @@ public final class KotPayloadBuilder {
     }
 
     private String orderTypeName(JsonObject order, String group, boolean isEventOrder) {
+        String urbanPiper = OrderTypeNames.urbanPiper(order);
+        if (urbanPiper != null) return urbanPiper;
         String source = str(order, "orderSource");
         if (source != null && !source.isEmpty() && group != null && !group.isEmpty()) {
             return OrderTypeNames.printerV1(group, source, Json.truthy(order, "isKioskOrder"),

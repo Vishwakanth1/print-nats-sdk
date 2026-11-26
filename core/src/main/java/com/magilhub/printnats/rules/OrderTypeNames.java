@@ -17,6 +17,19 @@ public final class OrderTypeNames {
         }
     }
 
+    /**
+     * Swiggy / Zomato (UrbanPiper) orders print how they are served, "Delivery" or "Pickup", from
+     * orderSourceDetail.orderMode (CRWN-817 / CRWN-860: the platform name is the channel, not the order type).
+     * Orders saved before orderMode print "Delivery". Null for every other order, which keeps its old label.
+     */
+    public static String urbanPiper(com.google.gson.JsonObject order) {
+        com.google.gson.JsonObject detail = Json.parseObject(Json.str(order, "orderSourceDetail"));
+        String provider = Json.str(detail, "serviceProvider");
+        if (provider == null || !"URBANPIPER".equalsIgnoreCase(provider.trim())) return null;
+        String mode = Json.str(detail, "orderMode");
+        return mode != null && "PICKUP".equalsIgnoreCase(mode.trim()) ? "Pickup" : "Delivery";
+    }
+
     public static String printerV1(String group, String orderSource, boolean kiosk, boolean qsr, boolean event, boolean voice) {
         if (voice) return "Phone Pickup";
         if ("D".equals(group) && kiosk && qsr) return "Kiosk Dine in";

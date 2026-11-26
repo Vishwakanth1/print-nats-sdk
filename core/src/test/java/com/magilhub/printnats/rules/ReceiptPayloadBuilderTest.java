@@ -575,6 +575,17 @@ public class ReceiptPayloadBuilderTest {
         assertEquals("SALE", s(builder.build(sale, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
     }
 
+    @Test
+    public void urbanPiperReceiptPrintsDeliveryOrPickup() {
+        // CRWN-817 / CRWN-860
+        JsonObject o = unpaidOrder();
+        o.addProperty("orderTypeGroup", "T");
+        o.add("orderSourceDetail", j("{'serviceProvider':'URBANPIPER','channel':'swiggy','orderMode':'PICKUP'}"));
+        assertEquals("Pickup", s(builder.build(o, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"orderMode\":\"DELIVERY\"}");
+        assertEquals("Delivery", s(builder.build(o, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
+    }
+
     // ---- 8. refunded fee block --------------------------------------------------------------------
 
     private static JsonObject orderWithFeeRefund(double refundedAmount) {

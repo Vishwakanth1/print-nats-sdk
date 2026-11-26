@@ -126,6 +126,24 @@ public class RulesTest {
         assertEquals("Online Pickup", s(p, "orderTypeGroup"));
     }
 
+    @Test
+    public void urbanPiperKotPrintsDeliveryOrPickup() {
+        // CRWN-817 / CRWN-860: Swiggy / Zomato orders print Delivery / Pickup, not the platform or "-"
+        KotPayloadBuilder b = new KotPayloadBuilder(restaurant(null), dates);
+        JsonObject o = order("OT-P");
+        o.addProperty("orderTypeGroup", "T");
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"channel\":\"zomato\",\"orderMode\":\"DELIVERY\"}");
+        assertEquals("Delivery", s(b.kot(o, null, false), "orderTypeGroup"));
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"orderMode\":\"PICKUP\"}");
+        assertEquals("Pickup", s(b.kot(o, null, false), "orderTypeGroup"));
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\"}");
+        assertEquals("saved before orderMode", "Delivery", s(b.kot(o, null, false), "orderTypeGroup"));
+        // any other order keeps the old label, even with an orderMode
+        JsonObject other = order("OT-P");
+        other.addProperty("orderSourceDetail", "{\"orderMode\":\"DELIVERY\"}");
+        assertEquals("Online Pickup", s(b.kot(other, null, false), "orderTypeGroup"));
+    }
+
     // ---- MessageRules: PRINT_RECEIPT --------------------------------------------------------------
 
     private MessageRules rules(FakeLookup lookup, Restaurant r) {
