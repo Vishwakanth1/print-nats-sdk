@@ -138,10 +138,34 @@ public class RulesTest {
         assertEquals("Pickup", s(b.kot(o, null, false), "orderTypeGroup"));
         o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\"}");
         assertEquals("saved before orderMode", "Delivery", s(b.kot(o, null, false), "orderTypeGroup"));
+        // CRWN-836: the KOT header prints orderSourceName when set, so it is blanked for UrbanPiper (not removed)
+        o.addProperty("orderSourceName", "ZOMATO");
+        JsonObject kot = b.kot(o, null, false);
+        assertEquals("", s(kot, "orderSourceName"));
+        assertEquals("Delivery", s(kot, "orderTypeGroup"));
+        assertEquals("", s(b.editKot(o), "orderSourceName"));
         // any other order keeps the old label, even with an orderMode
         JsonObject other = order("OT-P");
         other.addProperty("orderSourceDetail", "{\"orderMode\":\"DELIVERY\"}");
         assertEquals("Online Pickup", s(b.kot(other, null, false), "orderTypeGroup"));
+        other.addProperty("orderSourceName", "DOORDASH");
+        assertEquals("other orders keep their source name", "DOORDASH", s(b.kot(other, null, false), "orderSourceName"));
+    }
+
+    @Test
+    public void urbanPiperKotHeaderRendersOrderTypeNotPlatform() {
+        // CRWN-836: rendered thermal KOT heads with Delivery, the platform stays on the aggregator line only
+        JsonObject o = order("OT-P");
+        o.addProperty("orderTypeGroup", "T");
+        o.addProperty("orderSourceName", "ZOMATO");
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"channel\":\"zomato\",\"orderMode\":\"DELIVERY\"}");
+        JsonObject p = new KotPayloadBuilder(restaurant(null), dates).kot(o, null, false);
+        com.magilhub.printnats.model.Receipt receipt = new com.google.gson.Gson().fromJson(p, com.magilhub.printnats.model.Receipt.class);
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        for (com.magilhub.printnats.render.KotLineDesc l : com.magilhub.printnats.render.KotLines.build(receipt, false, "", 46, 2, "title"))
+            texts.add(l.text == null ? "" : l.text.trim());
+        assertTrue(texts.toString(), texts.stream().anyMatch(t -> t.equalsIgnoreCase("Delivery")));
+        assertFalse(texts.toString(), texts.stream().anyMatch(t -> t.equalsIgnoreCase("ZOMATO")));
     }
 
     // ---- MessageRules: PRINT_RECEIPT --------------------------------------------------------------

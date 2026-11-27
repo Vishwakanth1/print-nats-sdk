@@ -60,6 +60,7 @@ public final class KotPayloadBuilder {
         if ("D".equals(group)) p.addProperty("isPaymentDone", true);
         else copyAs(order, p, "isTransactionCompleted", "isPaymentDone");
         p.addProperty("orderTypeGroup", orderTypeName(order, group, isEventOrder));
+        urbanPiperHeader(order, p);
         put(p, "orderType", group);
         p.addProperty("isOrderCancelled", isOrderCancelled);
         p.addProperty("currentFormattedDate", dates.format(now, "ddMMMhh:mma"));
@@ -121,6 +122,7 @@ public final class KotPayloadBuilder {
         p.addProperty("orderTime", dates.formatOutletOrDevice(merged, newTpl ? "hh:mm:ss a" : "hh:mm a", r.timeZoneCd()));
         p.addProperty("currentFormattedDate", dates.format(now, "ddMMM hh:mma"));
         p.addProperty("orderTypeGroup", orderTypeName(order, group, isEventOrder));
+        urbanPiperHeader(order, p);
         put(p, "orderType", group);
         p.addProperty("isOrderCancelled", true);
         p.addProperty("pickUpTime", dates.pickUpTime(str(order, "etaTime")));
@@ -218,6 +220,16 @@ public final class KotPayloadBuilder {
                     Json.truthy(order, "isQSROrder"), isEventOrder, Json.truthy(order, "isVoiceOrder"));
         }
         return group != null && !group.isEmpty() ? OrderTypeNames.printer(group) : "-";
+    }
+
+    /**
+     * Swiggy / Zomato (UrbanPiper) KOTs head with the order type (Delivery / Pickup), not the platform: every KOT template
+     * prints orderSourceName in place of orderTypeGroup when it is set (CRWN-836). Empty, not removed: the footer's
+     * payment block keys on orderSourceName == null and must stay as it was. The platform still prints on the
+     * aggregator Order ID / OTP line.
+     */
+    private static void urbanPiperHeader(JsonObject order, JsonObject p) {
+        if (OrderTypeNames.urbanPiper(order) != null) p.addProperty("orderSourceName", "");
     }
 
     /** JSON.parse(orderSourceDetail)?.isEventOrder?.toString() == "true" (unparseable → false instead of a crash). */

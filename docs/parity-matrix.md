@@ -95,7 +95,7 @@ Covered by `RulesTest`, `PrintPipelineTest`, `EndToEndIT`.
 | 16 | One physical printer with several station tags = several independent queues (concurrent sends to one device) | One lane per physical printer (connection + address) |
 | 17 | Reprint jobs without `locationId` in their data were not published | Falls back to the configured location |
 | 18 | Blank `templateNo` → "1" | → "3" (agreed) |
-| 19 | Swiggy / Zomato (UrbanPiper, group `T`) KOT and receipt order type printed "-" (no `T` case) | "Delivery" / "Pickup" from `orderSourceDetail.orderMode` when `serviceProvider` is URBANPIPER (CRWN-817 / CRWN-860); every other order unchanged |
+| 19 | Swiggy / Zomato (UrbanPiper, group `T`) KOT and receipt order type printed "-" (no `T` case) | "Delivery" / "Pickup" from `orderSourceDetail.orderMode` when `serviceProvider` is URBANPIPER (CRWN-817 / CRWN-860); every other order unchanged. Their KOT header prints the order type: `orderSourceName` is sent empty (CRWN-836) |
 
 IP rediscovery notes: same trigger (a receipt's final failure on a LAN printer stored as `ip|mac`) and same
 retry scope (receipts only; `rediscovery().setIncludeKot(true)` extends it to KOTs — off by default). Differences:
