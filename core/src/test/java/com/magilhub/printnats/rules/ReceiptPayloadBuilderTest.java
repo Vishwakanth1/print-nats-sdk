@@ -383,6 +383,25 @@ public class ReceiptPayloadBuilderTest {
     }
 
     @Test
+    public void indiaUrbanPiperOrderPrintsItsOwnTaxLines() {
+        JsonObject o = paidOrder();
+        o.add("totals", j("{'a':[{'code':'1.0','title':'Item Total','value':'22.99'},"
+                + "{'code':'2.0','title':'Tax','value':'1.83'},{'code':'5.0','title':'Grand Total','value':'57.32'}]}")
+                .getAsJsonArray("a"));
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"channel\":\"ZOMATO\",\"taxBreakup\":["
+                + "{\"rate\":2.5,\"title\":\"CGST\",\"value\":0.57},{\"rate\":2.5,\"title\":\"SGST\",\"value\":0.57},"
+                + "{\"rate\":3,\"title\":\"BM tax\",\"value\":0.69}]}");
+        List<String> t = titles(builder.build(o, new Restaurant(restaurantJson("IN")), new FakeServices()).payload);
+        assertEquals(Arrays.asList("Item Total=22.99", "CGST @2.5%=0.57", "SGST @2.5%=0.57", "BM tax @3%=0.69",
+                "Grand Total=57.32"), t);
+
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"channel\":\"ZOMATO\",\"taxBreakup\":["
+                + "{\"rate\":2.5,\"title\":\"CGST\",\"value\":0.57}]}");
+        List<String> split = titles(builder.build(o, new Restaurant(restaurantJson("IN")), new FakeServices()).payload);
+        assertEquals("lines that don't add up to the Tax row → the usual split", "CGST @2.5%=0.92", split.get(1));
+    }
+
+    @Test
     public void usPickupKeepsTheSingleTaxRow() {
         JsonObject o = paidOrder();
         o.add("totals", j("{'a':[{'code':'1.0','title':'Item Total','value':'100.00'},"

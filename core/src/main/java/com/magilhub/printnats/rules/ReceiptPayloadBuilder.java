@@ -416,7 +416,18 @@ public final class ReceiptPayloadBuilder {
         }
         JsonElement rate = get(get(rd, "defaultTax"), "rate"); // restaurantTax = currentRestaurantDetail.defaultTax
         if (Double.isNaN(itemTax) || itemTax <= 0) itemTax = indiaTaxRowValue(totals); // no itemTax: split the Tax row
-        if (itemTax > 0) {
+        List<JsonObject> orderTaxLines = AggregatorPrintInfo.taxLines(order);
+        double linesTotal = 0;
+        for (JsonObject l : orderTaxLines) linesTotal += l.get("value").getAsDouble();
+        if (itemTax > 0 && !orderTaxLines.isEmpty() && Math.abs(linesTotal - itemTax) < 0.01) {
+            // Swiggy / Zomato orders: the order's own tax lines (CGST 2.5%, SGST 2.5%, BM tax 3%, ...).
+            for (int i = 0; i < orderTaxLines.size(); i++) {
+                JsonObject l = orderTaxLines.get(i);
+                String title = l.get("title").getAsString();
+                if (l.has("rate")) title += " @" + Js.numberToString(l.get("rate").getAsDouble()) + "%";
+                out.add(totalRow("5", title, Js.toFixed(l.get("value").getAsDouble(), 2), "5", "tax-" + i));
+            }
+        } else if (itemTax > 0) {
             // Without a configured rate the rows print as plain CGST / SGST.
             String suffix = truthy(rate) ? " @" + Js.numberToString(Js.toNumber(rate) / 2) + "%" : "";
             String value = Js.toFixed(itemTax / 2, 2);

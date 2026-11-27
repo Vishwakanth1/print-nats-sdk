@@ -72,6 +72,41 @@ public final class AggregatorPrintInfo {
         if (!info.orderId.isEmpty()) target.addProperty(ORDER_ID, info.orderId);
     }
 
+    /**
+     * The tax lines an UrbanPiper order carries in {@code orderSourceDetail.taxBreakup}, in order, values above 0
+     * only: each {title, rate (may be null), value}. Empty for every other order.
+     */
+    public static java.util.List<JsonObject> taxLines(JsonObject order) {
+        java.util.List<JsonObject> out = new java.util.ArrayList<>();
+        JsonObject d = order == null ? null : sourceDetail(order.get("orderSourceDetail"));
+        if (d == null || !"URBANPIPER".equalsIgnoreCase(trim(Json.str(d, "serviceProvider")))) return out;
+        JsonElement rows = d.get("taxBreakup");
+        if (rows == null || !rows.isJsonArray()) return out;
+        for (JsonElement e : rows.getAsJsonArray()) {
+            if (!e.isJsonObject()) continue;
+            JsonObject r = e.getAsJsonObject();
+            String title = trim(Json.str(r, "title"));
+            double value = number(r.get("value"));
+            if (title.isEmpty() || !(value > 0)) continue;
+            JsonObject line = new JsonObject();
+            line.addProperty("title", title);
+            double rate = number(r.get("rate"));
+            if (rate > 0) line.addProperty("rate", rate);
+            line.addProperty("value", value);
+            out.add(line);
+        }
+        return out;
+    }
+
+    private static double number(JsonElement e) {
+        if (e == null || e.isJsonNull() || !e.isJsonPrimitive()) return Double.NaN;
+        try {
+            return Double.parseDouble(e.getAsString().trim());
+        } catch (NumberFormatException ex) {
+            return Double.NaN;
+        }
+    }
+
     /** orderSourceDetail as an object: an object as-is, a JSON string parsed; anything else (or bad JSON) null. */
     static JsonObject sourceDetail(JsonElement e) {
         if (e == null || e.isJsonNull()) return null;
