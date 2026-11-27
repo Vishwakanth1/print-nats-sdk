@@ -190,7 +190,9 @@ public final class KotLines {
                     }
                 }
                 if (item.getComment() != null && !item.getComment().isEmpty()) {
-                    L.add(new KotLineDesc(noteIndent + applyItemCase(item.getComment(), itemTextCase, upperItem), modifierSize, false, true));
+                    String note = applyItemCase(item.getComment(), itemTextCase, upperItem);
+                    if (notEmpty(receipt.getAggregatorName())) note = "Note: " + note;
+                    L.add(new KotLineDesc(noteIndent + note, modifierSize, false, true));
                 }
             }
             if (ci < cats.size() - 1) L.add(new KotLineDesc(dashedLine, false, false, false));

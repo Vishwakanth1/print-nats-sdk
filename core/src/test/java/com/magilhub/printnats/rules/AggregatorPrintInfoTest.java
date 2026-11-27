@@ -183,6 +183,21 @@ public class AggregatorPrintInfoTest {
         }
     }
 
+    @Test
+    public void itemNoteIsLabelledOnlyOnAggregatorKots() {
+        String items = "'items':[{'itemName':'Dosa','quantity':'1','comment':'No onion'}]";
+        Receipt up = new Gson().fromJson(j("{'orderNo':'1','isAutoPrint':true,'aggregatorName':'Swiggy',"
+                + "'aggregatorOrderId':'SW-1'," + items + "}"), Receipt.class);
+        Receipt plain = new Gson().fromJson(j("{'orderNo':'1','isAutoPrint':true," + items + "}"), Receipt.class);
+        List<String> upTexts = new ArrayList<>();
+        for (KotLineDesc d : KotLines.build(up, false, null, 46, 2, "title")) upTexts.add(d.text == null ? "" : d.text.trim());
+        List<String> plainTexts = new ArrayList<>();
+        for (KotLineDesc d : KotLines.build(plain, false, null, 46, 2, "title")) plainTexts.add(d.text == null ? "" : d.text.trim());
+        assertTrue(upTexts.contains("Note: No Onion"));
+        assertTrue(plainTexts.contains("No Onion"));
+        assertFalse(plainTexts.contains("Note: No Onion"));
+    }
+
     /** Thermal text KOT: printer-side QR (GS ( k, model 2) storing the order id; the T6 rasteriser gets the QR line. */
     @Test
     public void thermalKotPrintsTheOrderIdQr() {
