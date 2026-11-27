@@ -154,8 +154,8 @@ public class ReceiptPayloadBuilderTest {
 
     private static JsonObject zomatoOrder(boolean detailAsString, String channel) {
         JsonObject o = paidOrder();
-        JsonObject d = j("{'serviceProvider':'UrbanPiper','channel':'" + channel + "','riderOtp':' 4821 ',"
-                + "'orderOtp':'5566','channelOrderId':'7012345678'}");
+        JsonObject d = j("{'serviceProvider':'UrbanPiper','channel':'" + channel + "','riderOtp':'9999',"
+                + "'orderOtp':' 4821 ','channelOrderId':'7012345678'}");
         if (detailAsString) o.addProperty("orderSourceDetail", d.toString());
         else o.add("orderSourceDetail", d);
         return o;
@@ -177,7 +177,7 @@ public class ReceiptPayloadBuilderTest {
         }
         JsonObject sw = builder.build(zomatoOrder(true, "SWIGGY"), in, new FakeServices()).payload;
         assertEquals("Swiggy", s(sw, "aggregatorName"));
-        assertFalse("Swiggy prints no OTP", sw.has("aggregatorOtp"));
+        assertEquals("4821", s(sw, "aggregatorOtp"));
         assertEquals("7012345678", s(sw, "aggregatorOrderId"));
         for (JsonObject p : new JsonObject[]{
                 builder.build(zomatoOrder(true, "ZOMATO"), restaurant(), new FakeServices()).payload,

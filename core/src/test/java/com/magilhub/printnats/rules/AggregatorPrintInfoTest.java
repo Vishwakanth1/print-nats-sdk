@@ -37,7 +37,7 @@ public class AggregatorPrintInfoTest {
         JsonObject d = new JsonObject();
         d.addProperty("serviceProvider", provider);
         d.addProperty("channel", channel);
-        if (otp != null) d.addProperty("riderOtp", otp);
+        if (otp != null) d.addProperty("orderOtp", otp);
         if (channelOrderId != null) d.addProperty("channelOrderId", channelOrderId);
         return d;
     }
@@ -76,23 +76,19 @@ public class AggregatorPrintInfoTest {
         assertEquals("ZO-99", AggregatorPrintInfo.of(orderWith(d, true), "IN").orderId);
     }
 
-    /** Swiggy has no rider OTP: order id (+ QR) only, never its orderOtp. Zomato's OTP is riderOtp only. */
+    /** Swiggy and Zomato: OTP from orderOtp; riderOtp (last 4 of the phone on older orders) is never printed. */
     @Test
-    public void swiggyViaUrbanPiperPrintsNoOtp() {
-        JsonObject d = detail("UrbanPiper", "swiggy", "RIDER-IGNORED", "SW-123");
-        d.addProperty("orderOtp", " 5566 ");
+    public void otpComesFromOrderOtpForSwiggyAndZomato() {
+        JsonObject d = detail("UrbanPiper", "swiggy", " 5566 ", "SW-123");
+        d.addProperty("riderOtp", "9999");
         AggregatorPrintInfo info = AggregatorPrintInfo.of(orderWith(d, true), "IN");
         assertNotNull(info);
         assertEquals("Swiggy", info.name);
-        assertEquals("", info.otp);
+        assertEquals("5566", info.otp);
         assertEquals("SW-123", info.orderId);
-        // No order id → nothing to print for Swiggy at all.
-        JsonObject none = detail("URBANPIPER", "SWIGGY", "1234", null);
-        none.addProperty("orderOtp", "5566");
-        assertNull(AggregatorPrintInfo.of(orderWith(none, true), "IN"));
 
         JsonObject z = detail("URBANPIPER", "ZOMATO", null, "ZO-1");
-        z.addProperty("orderOtp", "5566");
+        z.addProperty("riderOtp", "9999");
         AggregatorPrintInfo zi = AggregatorPrintInfo.of(orderWith(z, false), "IN");
         assertEquals("", zi.otp);
         assertEquals("ZO-1", zi.orderId);
