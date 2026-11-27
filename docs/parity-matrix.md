@@ -96,6 +96,7 @@ Covered by `RulesTest`, `PrintPipelineTest`, `EndToEndIT`.
 | 17 | Reprint jobs without `locationId` in their data were not published | Falls back to the configured location |
 | 18 | Blank `templateNo` → "1" | → "3" (agreed) |
 | 19 | Swiggy / Zomato (UrbanPiper, group `T`) KOT and receipt order type printed "-" (no `T` case) | "Delivery" / "Pickup" from `orderSourceDetail.orderMode` when `serviceProvider` is URBANPIPER (CRWN-817 / CRWN-860); every other order unchanged. Their KOT header prints the order type: `orderSourceName` is sent empty (CRWN-836) |
+| 20 | Scheduled order KOT printed "Pickup <time>" for every order type | "Delivery <time>" for a delivery order (order type S or an order type label containing "Delivery"), "Pickup <time>" otherwise; all KOT templates (QA #67) |
 
 IP rediscovery notes: same trigger (a receipt's final failure on a LAN printer stored as `ip|mac`) and same
 retry scope (receipts only; `rediscovery().setIncludeKot(true)` extends it to KOTs — off by default). Differences:

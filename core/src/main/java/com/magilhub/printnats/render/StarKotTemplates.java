@@ -195,7 +195,7 @@ public final class StarKotTemplates {
             }
 
              if (receipt.getEtaDate() != null && !receipt.getEtaDate().toString().isEmpty() &&  receipt.getShowEtaTime() != null && !receipt.getShowEtaTime().toString().isEmpty() && "true".equalsIgnoreCase(receipt.getShowEtaTime().toString())) {
-                 String time = "\n Pickup " +receipt.getEtaDate()+ " ";
+                 String time = "\n " + receipt.scheduledTimeLabel() + " " +receipt.getEtaDate()+ " ";
                  if(receipt.getIsScheduled())
                  {
                      builder.appendMultiple(2, 2);
@@ -523,7 +523,7 @@ public final class StarKotTemplates {
             }
 
             if (receipt.getEtaDate() != null && !receipt.getEtaDate().toString().isEmpty() && receipt.getIsScheduled()) {
-                String time = "Pickup " +receipt.getEtaDate()+ " ";
+                String time = receipt.scheduledTimeLabel() + " " +receipt.getEtaDate()+ " ";
                 builder.appendRaw(new byte[]{0x1B, 0x40});
                 builder.appendAlignment(StarSink.Align.Center);
                 builder.appendEmphasis(true);
@@ -948,7 +948,7 @@ public final class StarKotTemplates {
             }
 
             if (receipt.getEtaDate() != null && !receipt.getEtaDate().toString().isEmpty() && receipt.getIsScheduled()) {
-                String time = "Pickup " +receipt.getEtaDate()+ " ";
+                String time = receipt.scheduledTimeLabel() + " " +receipt.getEtaDate()+ " ";
                 builder.appendRaw(new byte[]{0x1B, 0x40});
                 builder.appendAlignment(StarSink.Align.Center);
                 builder.appendEmphasis(true);
@@ -1380,7 +1380,7 @@ public final class StarKotTemplates {
             }
 
             if (receipt.getEtaDate() != null && !receipt.getEtaDate().toString().isEmpty() && receipt.getIsScheduled()) {
-                String time = "Pickup " +receipt.getEtaDate()+ " ";
+                String time = receipt.scheduledTimeLabel() + " " +receipt.getEtaDate()+ " ";
                 builder.appendRaw(new byte[]{0x1B, 0x40});
                 builder.appendAlignment(StarSink.Align.Center);
                 builder.appendEmphasis(true);
@@ -1720,7 +1720,7 @@ public final class StarKotTemplates {
 //            }
 //
 //            if (receipt.getEtaDate() != null && !receipt.getEtaDate().toString().isEmpty() &&  receipt.getShowEtaTime() != null && !receipt.getShowEtaTime().toString().isEmpty() && "true".equalsIgnoreCase(receipt.getShowEtaTime().toString())) {
-//                String time = "\n Pickup " +receipt.getEtaDate()+ " ";
+//                String time = "\n " + receipt.scheduledTimeLabel() + " " +receipt.getEtaDate()+ " ";
 //                if(receipt.getIsScheduled())
 //                {
 //                    builder.appendMultiple(2, 2);
@@ -2139,7 +2139,7 @@ public final class StarKotTemplates {
             }
 
             if (receipt.getEtaDate() != null && !receipt.getEtaDate().toString().isEmpty() && receipt.getIsScheduled()) {
-                String time = "Pickup " +receipt.getEtaDate()+ " ";
+                String time = receipt.scheduledTimeLabel() + " " +receipt.getEtaDate()+ " ";
                 builder.appendRaw(new byte[]{0x1B, 0x40});
                 builder.appendAlignment(StarSink.Align.Center);
                 builder.appendEmphasis(true);

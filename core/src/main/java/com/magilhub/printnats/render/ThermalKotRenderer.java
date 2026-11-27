@@ -263,7 +263,7 @@ public final class ThermalKotRenderer {
         }
         if (notEmpty(receipt.getEtaDate()) && notEmpty(receipt.getShowEtaTime())
                 && "true".equalsIgnoreCase(receipt.getShowEtaTime())) {
-            w.printText("\n Pickup " + receipt.getEtaDate() + " \n", dw);
+            w.printText("\n " + receipt.scheduledTimeLabel() + " " + receipt.getEtaDate() + " \n", dw);
         }
         w.printText("\n" + orderNo + "\n", dw);
         // Zomato (via UrbanPiper) rider OTP + channel order id, under the order / buzzer number.

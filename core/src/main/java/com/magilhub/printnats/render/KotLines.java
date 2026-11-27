@@ -92,7 +92,7 @@ public final class KotLines {
             L.add(new KotLineDesc(caseText(receipt.getOrderTypeGroup(), upperItem), headSize, true, true));
         }
         if (notEmpty(receipt.getEtaDate()) && receipt.getIsScheduled()) {
-            L.add(new KotLineDesc("Pickup " + receipt.getEtaDate(), itemSize, true, true));
+            L.add(new KotLineDesc(receipt.scheduledTimeLabel() + " " + receipt.getEtaDate(), itemSize, true, true));
         }
         if (!receipt.isPaymentDone() && notEmpty(receipt.getShowPaymentStatus())
                 && receipt.getShowPaymentStatus().toString().equalsIgnoreCase("true")) {

@@ -168,6 +168,30 @@ public class RulesTest {
         assertFalse(texts.toString(), texts.stream().anyMatch(t -> t.equalsIgnoreCase("ZOMATO")));
     }
 
+    private java.util.List<String> kotTexts(JsonObject o) {
+        JsonObject p = new KotPayloadBuilder(restaurant(null), dates).kot(o, null, false);
+        com.magilhub.printnats.model.Receipt receipt = new com.google.gson.Gson().fromJson(p, com.magilhub.printnats.model.Receipt.class);
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        for (com.magilhub.printnats.render.KotLineDesc l : com.magilhub.printnats.render.KotLines.build(receipt, false, "", 46, 2, "title"))
+            texts.add(l.text == null ? "" : l.text.trim());
+        return texts;
+    }
+
+    @Test
+    public void scheduledKotNamesDeliveryOrPickup() {
+        // QA #67: a scheduled delivery order printed "Pickup <time>"
+        JsonObject o = order("OT-P");
+        o.addProperty("orderTypeGroup", "T");
+        o.addProperty("isScheduleOrder", true);
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"orderMode\":\"DELIVERY\"}");
+        java.util.List<String> delivery = kotTexts(o);
+        assertTrue(delivery.toString(), delivery.stream().anyMatch(t -> t.startsWith("Delivery ")));
+        assertFalse(delivery.toString(), delivery.stream().anyMatch(t -> t.startsWith("Pickup ")));
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"orderMode\":\"PICKUP\"}");
+        java.util.List<String> pickup = kotTexts(o);
+        assertTrue(pickup.toString(), pickup.stream().anyMatch(t -> t.startsWith("Pickup ")));
+    }
+
     // ---- MessageRules: PRINT_RECEIPT --------------------------------------------------------------
 
     private MessageRules rules(FakeLookup lookup, Restaurant r) {

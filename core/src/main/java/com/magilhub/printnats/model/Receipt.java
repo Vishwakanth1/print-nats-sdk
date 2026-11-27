@@ -1145,6 +1145,17 @@ public class Receipt {
         this.orderTotal = orderTotal;
     }
 
+    /**
+     * Word printed before a scheduled order's time on the KOT: "Delivery" for a delivery order, "Pickup" otherwise.
+     * The templates printed "Pickup" for every order (QA #67: a scheduled delivery order read "Pickup").
+     */
+    public String scheduledTimeLabel() {
+        String group = getOrderTypeGroup() == null ? "" : getOrderTypeGroup().toLowerCase();
+        Object type = getOrderType();
+        boolean delivery = (type != null && "S".equalsIgnoreCase(type.toString())) || group.contains("delivery");
+        return delivery ? "Delivery" : "Pickup";
+    }
+
     public String getOrderTypeGroup() {
         return orderTypeGroup;
     }
