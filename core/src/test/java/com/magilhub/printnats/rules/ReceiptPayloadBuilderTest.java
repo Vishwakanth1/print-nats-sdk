@@ -610,6 +610,17 @@ public class ReceiptPayloadBuilderTest {
         assertEquals("Delivery", s(builder.build(o, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
     }
 
+    @Test
+    public void urbanPiperReceiptHasNoReviewQr() {
+        // Lead (30 Nov): the review QR is for direct orders only, not Swiggy / Zomato.
+        JsonObject o = unpaidOrder();
+        assertEquals("https://r.test/?a=1&b=2", s(builder.build(o, restaurant(), new FakeServices()).payload, "reviewQRLink"));
+        o.add("orderSourceDetail", j("{'serviceProvider':'URBANPIPER','channel':'zomato','orderMode':'DELIVERY'}"));
+        JsonObject p = builder.build(o, restaurant(), new FakeServices()).payload;
+        assertEquals("", s(p, "reviewQRLink"));
+        assertEquals("", s(p, "reviewMessage"));
+    }
+
     // ---- 8. refunded fee block --------------------------------------------------------------------
 
     private static JsonObject orderWithFeeRefund(double refundedAmount) {

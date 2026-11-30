@@ -268,8 +268,12 @@ public final class ReceiptPayloadBuilder {
         u.addProperty("showKotNumber", restaurant.flag("showKotNumber", "false"));
         u.addProperty("showReceiptNo", restaurant.flag("showReceiptNo", "true"));
         u.addProperty("showRestaurantName", restaurant.flag("showRestaurantName", "true"));
-        u.add("reviewMessage", Js.or(get(flags, "reviewMessage"), new JsonPrimitive("")).deepCopy());
-        u.add("reviewQRLink", Js.or(get(flags, "reviewQRLink"), new JsonPrimitive("")).deepCopy());
+        // Review QR is for direct orders only (lead, 30 Nov): none on a Swiggy / Zomato (UrbanPiper) receipt.
+        boolean thirdParty = OrderTypeNames.urbanPiper(order) != null;
+        u.add("reviewMessage", thirdParty ? new JsonPrimitive("")
+                : Js.or(get(flags, "reviewMessage"), new JsonPrimitive("")).deepCopy());
+        u.add("reviewQRLink", thirdParty ? new JsonPrimitive("")
+                : Js.or(get(flags, "reviewQRLink"), new JsonPrimitive("")).deepCopy());
         u.addProperty("payQrLink", payQrLink);
         JsonElement cards = get(rd, "cards");
         u.add("cards", !payQrLink.isEmpty() ? Js.or(cards, new JsonArray()).deepCopy() : new JsonArray());
