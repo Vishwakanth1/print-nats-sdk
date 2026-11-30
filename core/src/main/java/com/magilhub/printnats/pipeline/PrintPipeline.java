@@ -417,9 +417,16 @@ public final class PrintPipeline implements NatsEvents {
         }
         List<KotRouter.Ticket> tickets = KotRouter.route(payload, printers.all());
         String base = messageId != null ? messageId : UUID.randomUUID().toString();
+        // The default KOT printer is the master KOT printer on every one of its rows, so when it is also tagged to a
+        // station the same printer row gets the master ticket AND that station's ticket. Both used the job id
+        // base|printerId, and enqueueOnce dropped the second as a duplicate: Master KOT printed, the station KOT never
+        // did (QA, A2b Demo1 "Both" = EXPO + GRIDDLE). The master ticket gets its own id only in that case; every
+        // other job keeps the id it always had (reprints / Failed Print queue look jobs up by it).
+        List<String> jobIds = kotJobIds(base, tickets);
         int n = 0;
-        for (KotRouter.Ticket t : tickets) {
-            PrintJob job = job(base + "|" + t.printer.id, kind, t.printer.id, t.payload);
+        for (int i = 0; i < tickets.size(); i++) {
+            KotRouter.Ticket t = tickets.get(i);
+            PrintJob job = job(jobIds.get(i), kind, t.printer.id, t.payload);
             job.isStation = t.isStation;
             n += enqueueOnce(job);
         }
@@ -479,6 +486,17 @@ public final class PrintPipeline implements NatsEvents {
     }
 
     /** Deterministic job ids make crash-replay idempotent: a job already queued is not queued again. */
+    /** One job id per ticket: base|printerId, plus "#master" on a master ticket whose printer also has a station ticket. */
+    static List<String> kotJobIds(String base, List<KotRouter.Ticket> tickets) {
+        java.util.Set<String> stationPrinterIds = new java.util.HashSet<>();
+        for (KotRouter.Ticket t : tickets) if (t.isStation) stationPrinterIds.add(t.printer.id);
+        List<String> ids = new java.util.ArrayList<>();
+        for (KotRouter.Ticket t : tickets) {
+            ids.add(base + "|" + t.printer.id + (!t.isStation && stationPrinterIds.contains(t.printer.id) ? "#master" : ""));
+        }
+        return ids;
+    }
+
     private int enqueueOnce(PrintJob job) {
         if (queue.exists(job.jobId)) return 0;
         queue.enqueue(job);
