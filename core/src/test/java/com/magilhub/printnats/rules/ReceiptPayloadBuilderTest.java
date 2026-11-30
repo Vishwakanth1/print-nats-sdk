@@ -611,6 +611,17 @@ public class ReceiptPayloadBuilderTest {
     }
 
     @Test
+    public void receiptCarriesTheStaffNameSetting() {
+        // CRWN-887: the renderer prints "Server: <staff>" only when showStaffNameInReceipt is "true"; it was never sent.
+        JsonObject o = unpaidOrder();
+        assertEquals("false", s(builder.build(o, restaurant(), new FakeServices()).payload, "showStaffNameInReceipt"));
+        assertEquals("true", s(builder.build(o, restaurant("{'showStaffNameInReceipt':true}"), new FakeServices()).payload,
+                "showStaffNameInReceipt"));
+        assertTrue(builder.build(o, restaurant("{'showStaffNameInReceipt':'true'}"), new FakeServices()).json()
+                .contains("\"showStaffNameInReceipt\":\"true\""));
+    }
+
+    @Test
     public void urbanPiperReceiptHasNoReviewQr() {
         // Lead (30 Nov): the review QR is for direct orders only, not Swiggy / Zomato.
         JsonObject o = unpaidOrder();

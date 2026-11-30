@@ -164,6 +164,7 @@ public final class ReceiptOptimizer {
         out.addProperty("showReceiptNo", string(get(rd, "showReceiptNo")));
         out.addProperty("kotNo", string(get(rd, "kotNo")));
         out.addProperty("showRestaurantName", string(get(rd, "showRestaurantName")));
+        out.addProperty("showStaffNameInReceipt", string(get(rd, "showStaffNameInReceipt")));
         out.add("reviewQRLink", Js.or(get(rd, "reviewQRLink"), new JsonPrimitive("")).deepCopy());
         out.add("reviewMessage", Js.or(get(rd, "reviewMessage"), new JsonPrimitive("")).deepCopy());
         out.add("payQrLink", Js.or(get(rd, "payQrLink"), new JsonPrimitive("")).deepCopy());

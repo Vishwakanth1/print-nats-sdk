@@ -268,6 +268,9 @@ public final class ReceiptPayloadBuilder {
         u.addProperty("showKotNumber", restaurant.flag("showKotNumber", "false"));
         u.addProperty("showReceiptNo", restaurant.flag("showReceiptNo", "true"));
         u.addProperty("showRestaurantName", restaurant.flag("showRestaurantName", "true"));
+        // "Server: <staff>" on the receipt (CRWN-887): the renderer draws it only when this is "true". MerchantApp
+        // default 'false' (useNetworkPrintService). It was never sent on this path, so the line never printed.
+        u.addProperty("showStaffNameInReceipt", restaurant.flag("showStaffNameInReceipt", "false"));
         // Review QR is for direct orders only (lead, 30 Nov): none on a Swiggy / Zomato (UrbanPiper) receipt.
         boolean thirdParty = OrderTypeNames.urbanPiper(order) != null;
         u.add("reviewMessage", thirdParty ? new JsonPrimitive("")
