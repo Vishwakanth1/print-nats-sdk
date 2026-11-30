@@ -577,6 +577,20 @@ public class PrintUtil {
      * image path got the check; the text path never did. Null-safe, because
      * the existing inline `.getStatusCode().toString()` calls are not.
      */
+    /**
+     * The single-tender "Paid by <tender> <amount>" line. A payment taken with Other Payments
+     * (tenderType OTHER) prints "Paid (other) $29.30" instead (QA #29); refunds and every other
+     * tender keep "Refund by / Paid by <tender> <amount>".
+     */
+    static String paidByLine(String paidKey, String tenderType, Object amount, String country) {
+        String value = String.format("%.2f", amount);
+        if ("Paid by ".equals(paidKey) && "OTHER".equalsIgnoreCase(tenderType == null ? "" : tenderType.trim())) {
+            String symbol = country != null && country.toUpperCase().contains("IN") ? "\u20B9" : "$";
+            return "Paid (other) " + symbol + value;
+        }
+        return paidKey + tenderType + " " + value;
+    }
+
     private static boolean isRefundStatusCode(String statusCode) {
         return "32".equals(statusCode) || "26".equals(statusCode);
     }
@@ -1548,7 +1562,7 @@ public class PrintUtil {
                  // (OFFLINE_QR, CASH, ...) take this fallback, which hardcoded
                  // "Paid by". Mirrors the image path (:4563).
                  String paidByKey = isRefundStatusCode(firstTxnStatusCode(receipt.getTransactions())) ? "Refund by " : "Paid by ";
-                 printerCommands.printText("\n " + paidByKey + receipt.getTransactions().get(0).getTenderType() +" "+ String.format("%.2f", receipt.getTransactions().get(0).getAmountTendered())  + "\n", fontStyle);
+                 printerCommands.printText("\n " + paidByLine(paidByKey, receipt.getTransactions().get(0).getTenderType(), receipt.getTransactions().get(0).getAmountTendered(), receipt.getCountryCd())  + "\n", fontStyle);
              }
             }
 
@@ -4827,8 +4841,9 @@ public class PrintUtil {
                     String statusCode = receiptJson.getTransactions().get(0).getStatusCode().toString();
                     String paidKey = (statusCode.equals("32") || statusCode.equals("26")) ? "Refund by " : "Paid by ";
 
-                    String info = paidKey + receiptJson.getTransactions().get(0).getTenderType() + " " +
-                            String.format("%.2f", receiptJson.getTransactions().get(0).getAmountTendered());
+                    String info = paidByLine(paidKey, receiptJson.getTransactions().get(0).getTenderType(),
+                            receiptJson.getTransactions().get(0).getAmountTendered(),
+                            receiptJson.getBusinessDetails() != null ? receiptJson.getBusinessDetails().getCountry() : null);
                     //canvas.drawText(info, padding, currentY + paymentSecondHeaderSize, paint);
                     String[] lines = {info};
                     for (String line : lines) {
@@ -5411,10 +5426,10 @@ public class PrintUtil {
                 paint.setLetterSpacing(0.0f);
                 // Twin of the refund-aware block at :4563, which this one
                 // never mirrored.
-                String info = (isRefundStatusCode(receiptJson.getTransactions().get(0).getStatusCode())
-                        ? "Refund by " : "Paid by ")
-                        + receiptJson.getTransactions().get(0).getTenderType() + " " +
-                        String.format("%.2f", receiptJson.getTransactions().get(0).getAmountTendered());
+                String info = paidByLine(isRefundStatusCode(receiptJson.getTransactions().get(0).getStatusCode())
+                        ? "Refund by " : "Paid by ", receiptJson.getTransactions().get(0).getTenderType(),
+                        receiptJson.getTransactions().get(0).getAmountTendered(),
+                        receiptJson.getBusinessDetails() != null ? receiptJson.getBusinessDetails().getCountry() : null);
                 //canvas.drawText(info, padding, currentY + paymentSecondHeaderSize, paint);
                 String[] lines = {info};
                 for (String line : lines) {
