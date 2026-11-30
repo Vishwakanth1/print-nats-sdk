@@ -177,6 +177,31 @@ public class RulesTest {
         return texts;
     }
 
+    private java.util.List<String> kotTextsWith(JsonObject o, String showStaff) {
+        Restaurant r = restaurant(null);
+        if (showStaff != null) r.raw.getAsJsonObject("uiFeatureFlags").addProperty("showStaffNameInKOT", showStaff);
+        JsonObject p = new KotPayloadBuilder(r, dates).kot(o, null, false);
+        p.addProperty("serverStaffName", "Asha");
+        com.magilhub.printnats.model.Receipt receipt = new com.google.gson.Gson().fromJson(p, com.magilhub.printnats.model.Receipt.class);
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        for (com.magilhub.printnats.render.KotLineDesc l : com.magilhub.printnats.render.KotLines.build(receipt, false, "", 46, 2, "title"))
+            texts.add(l.text == null ? "" : l.text.trim());
+        return texts;
+    }
+
+    @Test
+    public void urbanPiperKotStaffFollowsSetting() {
+        // CRWN-887: Swiggy / Zomato KOT prints the accepting staff only when "show staff name on KOT" is on
+        JsonObject up = order("OT-P");
+        up.addProperty("orderTypeGroup", "T");
+        up.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"orderMode\":\"DELIVERY\"}");
+        assertTrue(kotTextsWith(up, "true").contains("Server: Asha"));
+        assertTrue("default is on", kotTextsWith(up, null).contains("Server: Asha"));
+        assertFalse(kotTextsWith(up, "false").contains("Server: Asha"));
+        // any other order is unchanged: the server prints even with the setting off
+        assertTrue(kotTextsWith(order("OT-P"), "false").contains("Server: Asha"));
+    }
+
     @Test
     public void scheduledKotNamesDeliveryOrPickup() {
         // QA #67: a scheduled delivery order printed "Pickup <time>"

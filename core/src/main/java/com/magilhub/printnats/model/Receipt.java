@@ -500,6 +500,13 @@ public class Receipt {
     @Expose
     private String showStaffNameInKOT;
 
+    /** Set by KotPayloadBuilder on Swiggy / Zomato (UrbanPiper) KOTs. */
+    @SerializedName("urbanPiperOrder")
+    @Expose
+    private Boolean urbanPiperOrder;
+
+    public boolean isUrbanPiperOrder() { return Boolean.TRUE.equals(urbanPiperOrder); }
+
     @SerializedName("kotFontStyle")
     @Expose
     private String kotFontStyle;

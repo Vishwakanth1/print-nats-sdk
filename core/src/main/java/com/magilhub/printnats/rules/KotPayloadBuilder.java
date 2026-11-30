@@ -229,7 +229,10 @@ public final class KotPayloadBuilder {
      * aggregator Order ID / OTP line.
      */
     private static void urbanPiperHeader(JsonObject order, JsonObject p) {
-        if (OrderTypeNames.urbanPiper(order) != null) p.addProperty("orderSourceName", "");
+        if (OrderTypeNames.urbanPiper(order) == null) return;
+        p.addProperty("orderSourceName", "");
+        // CRWN-887: the staff line on a Swiggy / Zomato KOT follows the outlet's "show staff name on KOT" setting
+        p.addProperty("urbanPiperOrder", true);
     }
 
     /** JSON.parse(orderSourceDetail)?.isEventOrder?.toString() == "true" (unparseable → false instead of a crash). */

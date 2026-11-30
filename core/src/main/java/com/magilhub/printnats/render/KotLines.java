@@ -59,7 +59,10 @@ public final class KotLines {
 
         boolean hasBuzzer = receipt.getBuzzerNo() != null && !receipt.getBuzzerNo().trim().isEmpty();
         boolean hasTable = notEmpty(receipt.getTableName());
-        boolean hasServer = notEmpty(receipt.getServerStaffName());
+        // CRWN-887: a Swiggy / Zomato KOT prints the accepting staff only when "show staff name on KOT" is on.
+        // Other orders keep printing the server whenever there is one, as before.
+        boolean hasServer = notEmpty(receipt.getServerStaffName())
+                && (!receipt.isUrbanPiperOrder() || "true".equalsIgnoreCase(String.valueOf(receipt.getShowStaffNameInKOT())));
         // Template 6 text mode: ORDER, order type, Ticket #, Order #, REPRINT in bold Font A 1x1 (size2),
         // like the items — one key size for all of them. In image mode the head lines (ORDER, order type)
         // get their own, larger role so the rasteriser can draw them above the key lines.
