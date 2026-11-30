@@ -164,8 +164,9 @@ public class RulesTest {
         java.util.List<String> texts = new java.util.ArrayList<>();
         for (com.magilhub.printnats.render.KotLineDesc l : com.magilhub.printnats.render.KotLines.build(receipt, false, "", 46, 2, "title"))
             texts.add(l.text == null ? "" : l.text.trim());
-        assertTrue(texts.toString(), texts.stream().anyMatch(t -> t.equalsIgnoreCase("Delivery")));
-        assertFalse(texts.toString(), texts.stream().anyMatch(t -> t.equalsIgnoreCase("ZOMATO")));
+        // Lead (30 Nov) reversed CRWN-836 for UrbanPiper KOTs: the platform heads the ticket, not Delivery / Pickup.
+        assertTrue(texts.toString(), texts.stream().anyMatch(t -> t.equalsIgnoreCase("ZOMATO")));
+        assertFalse(texts.toString(), texts.stream().anyMatch(t -> t.equalsIgnoreCase("Delivery")));
     }
 
     private java.util.List<String> kotTexts(JsonObject o) {
@@ -200,6 +201,39 @@ public class RulesTest {
         assertFalse(kotTextsWith(up, "false").contains("Server: Asha"));
         // any other order is unchanged: the server prints even with the setting off
         assertTrue(kotTextsWith(order("OT-P"), "false").contains("Server: Asha"));
+    }
+
+    private java.util.List<String> t6Texts(JsonObject o, boolean imageMode) {
+        JsonObject p = new KotPayloadBuilder(restaurant(null), dates).kot(o, null, false);
+        p.addProperty("currentTime", "02:56 PM");
+        com.magilhub.printnats.model.Receipt receipt = new com.google.gson.Gson().fromJson(p, com.magilhub.printnats.model.Receipt.class);
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        for (com.magilhub.printnats.render.KotLineDesc l : com.magilhub.printnats.render.KotLines.build(
+                receipt, false, "", 46, 2, 1, "title", true, imageMode, 0L))
+            texts.add(l.text == null ? "" : l.text.trim());
+        return texts;
+    }
+
+    @Test
+    public void urbanPiperT6KotLayout() {
+        // Lead (30 Nov): platform at the top, no "ORDER: -", no Sent, order time | Printed on one line.
+        JsonObject up = order("OT-P");
+        up.addProperty("orderTypeGroup", "T");
+        up.addProperty("orderSourceName", "ZOMATO");
+        up.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"channel\":\"zomato\",\"orderMode\":\"DELIVERY\"}");
+        java.util.List<String> text = t6Texts(up, false);
+        assertTrue(text.toString(), text.stream().anyMatch(t -> t.equalsIgnoreCase("Zomato")));
+        assertFalse(text.toString(), text.stream().anyMatch(t -> t.startsWith("ORDER:")));
+        assertFalse(text.toString(), text.stream().anyMatch(t -> t.startsWith("Sent:")));
+        assertFalse(text.toString(), text.stream().anyMatch(t -> t.equalsIgnoreCase("Delivery")));
+        assertTrue(text.toString(), text.stream().anyMatch(t -> t.contains("Printed:") && !t.startsWith("Printed:")));
+        java.util.List<String> image = t6Texts(up, true);
+        assertTrue(image.toString(), image.stream().anyMatch(t -> t.contains(com.magilhub.printnats.render.KotLineDesc.LEFT_RIGHT + "Printed:")));
+        // An in-store ticket keeps ORDER, its own Printed and Sent lines.
+        java.util.List<String> other = t6Texts(order("OT-P"), false);
+        assertTrue(other.toString(), other.stream().anyMatch(t -> t.startsWith("ORDER:")));
+        assertTrue(other.toString(), other.stream().anyMatch(t -> t.startsWith("Printed:")));
+        assertTrue(other.toString(), other.stream().anyMatch(t -> t.startsWith("Sent:")));
     }
 
     @Test

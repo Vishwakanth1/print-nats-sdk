@@ -72,7 +72,10 @@ public final class KotLines {
         // Header
         L.add(new KotLineDesc(isStation ? stationName + " KOT" : "Master KOT", false, true, false));
         L.add(new KotLineDesc(equalLine, false, true, false));
-        if (orderHeader) {
+        boolean upKot = receipt.isUrbanPiperOrder();
+        if (orderHeader && upKot) {
+            // UrbanPiper (lead, 30 Nov): no "ORDER: -" line — a Swiggy / Zomato ticket has no buzzer or table.
+        } else if (orderHeader) {
             // Template 6: the ticket is called by its buzzer, else its table ("-" when neither).
             String orderRef = hasBuzzer ? receipt.getBuzzerNo().trim()
                     : hasTable ? receipt.getTableName().toString() : "-";
@@ -89,7 +92,10 @@ public final class KotLines {
         } else if (receipt.getIsScheduled()) {
             L.add(new KotLineDesc("SCHEDULED ORDER", itemSize, true, true));
         }
-        if (notEmpty(receipt.getOrderSourceName())) {
+        if (upKot && notEmpty(receipt.getUrbanPiperPlatform())) {
+            // UrbanPiper (lead, 30 Nov): the platform at the top ("Zomato" / "Swiggy"), not Delivery / Pickup.
+            L.add(new KotLineDesc(caseText(receipt.getUrbanPiperPlatform(), upperItem), headSize, true, true));
+        } else if (notEmpty(receipt.getOrderSourceName())) {
             L.add(new KotLineDesc(caseText(receipt.getOrderSourceName().toString(), upperItem), headSize, true, true));
         } else {
             L.add(new KotLineDesc(caseText(receipt.getOrderTypeGroup(), upperItem), headSize, true, true));
@@ -101,7 +107,17 @@ public final class KotLines {
                 && receipt.getShowPaymentStatus().toString().equalsIgnoreCase("true")) {
             L.add(new KotLineDesc("UP", itemSize, true, false));
         }
-        if (orderHeader) {
+        if (orderHeader && upKot) {
+            // UrbanPiper (lead, 30 Nov): order time on the left, printed time on the right, one line; no Sent.
+            String printed = "Printed: " + new SimpleDateFormat("hh:mm a", Locale.US).format(new Date(nowMillis));
+            String ordered = receipt.getOrderDate() + " " + receipt.getOrderTime();
+            L.add(new KotLineDesc(imageMode ? ordered + KotLineDesc.LEFT_RIGHT + printed : kotLeftRight(ordered, printed, maxer),
+                    KotLineDesc.SIZE_NORMAL, false, false));
+            if (hasServer) {
+                L.add(new KotLineDesc(dashedLine, false, false, false));
+                L.add(new KotLineDesc("Server: " + receipt.getServerStaffName(), keySize, true, false));
+            }
+        } else if (orderHeader) {
             L.add(new KotLineDesc(receipt.getOrderDate() + " " + receipt.getOrderTime(),
                     KotLineDesc.SIZE_NORMAL, false, false));
             // Date / Printed / Sent are left-aligned (ORDER, order type and Server stay centred).

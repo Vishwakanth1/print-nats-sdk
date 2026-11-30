@@ -507,6 +507,13 @@ public class Receipt {
 
     public boolean isUrbanPiperOrder() { return Boolean.TRUE.equals(urbanPiperOrder); }
 
+    /** Set by KotPayloadBuilder on UrbanPiper KOTs: the platform, title-cased ("Zomato" / "Swiggy"). */
+    @SerializedName("urbanPiperPlatform")
+    @Expose
+    private String urbanPiperPlatform;
+
+    public String getUrbanPiperPlatform() { return urbanPiperPlatform; }
+
     @SerializedName("kotFontStyle")
     @Expose
     private String kotFontStyle;

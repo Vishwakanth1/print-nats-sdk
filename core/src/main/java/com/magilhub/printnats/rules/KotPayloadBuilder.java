@@ -230,9 +230,30 @@ public final class KotPayloadBuilder {
      */
     private static void urbanPiperHeader(JsonObject order, JsonObject p) {
         if (OrderTypeNames.urbanPiper(order) == null) return;
+        String platform = urbanPiperPlatform(order);
+        if (!platform.isEmpty()) p.addProperty("urbanPiperPlatform", platform);
         p.addProperty("orderSourceName", "");
         // CRWN-887: the staff line on a Swiggy / Zomato KOT follows the outlet's "show staff name on KOT" setting
         p.addProperty("urbanPiperOrder", true);
+    }
+
+    /** "Zomato" / "Swiggy": the order's source name, else its source detail's channel; "" when neither. */
+    static String urbanPiperPlatform(JsonObject order) {
+        String name = str(order, "orderSourceName");
+        if (name == null || name.trim().isEmpty()) {
+            try {
+                com.google.gson.JsonElement raw = order.get("orderSourceDetail");
+                com.google.gson.JsonObject d = raw == null || raw.isJsonNull() ? null
+                        : raw.isJsonObject() ? raw.getAsJsonObject()
+                        : com.google.gson.JsonParser.parseString(raw.getAsString()).getAsJsonObject();
+                name = d == null ? null : str(d, "channel");
+            } catch (RuntimeException e) {
+                name = null;
+            }
+        }
+        if (name == null || name.trim().isEmpty()) return "";
+        String t = name.trim().toLowerCase(java.util.Locale.ROOT);
+        return Character.toUpperCase(t.charAt(0)) + t.substring(1);
     }
 
     /** JSON.parse(orderSourceDetail)?.isEventOrder?.toString() == "true" (unparseable → false instead of a crash). */

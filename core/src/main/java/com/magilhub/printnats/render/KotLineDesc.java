@@ -31,6 +31,12 @@ public final class KotLineDesc {
      * must count its height. Outside the size ladder and the T6 roles so it can never be read as either.
      */
     public static final int QR = 201;
+    /**
+     * Separates a left and a right part of one line ({@code left + LEFT_RIGHT + right}). Only a KOT rasteriser
+     * sees it (T6 image mode): it draws the left part at the margin and the right part right-aligned. Text mode
+     * pads with spaces instead (KotText.kotLeftRight).
+     */
+    public static final String LEFT_RIGHT = "\t";
 
     public final String text;
     public final int size;

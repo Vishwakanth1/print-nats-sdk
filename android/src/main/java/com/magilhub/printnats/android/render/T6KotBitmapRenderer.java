@@ -116,6 +116,13 @@ public final class T6KotBitmapRenderer implements KotBitmapRenderer {
             }
             paint.setTextSize(px);
             paint.setTypeface(face == 2 ? semiBold : face == 1 ? medium : regular);
+            if (text.contains(KotLineDesc.LEFT_RIGHT)) {
+                // One row: left part at the margin, right part right-aligned (e.g. order time | Printed).
+                rowText.add(text);
+                rowStyle.add(new float[]{px, face, 2});
+                height += Math.round(px * 1.25f);
+                continue;
+            }
             for (String row : wrapT6Text(text, paint, contentWidth)) {
                 rowText.add(row);
                 rowStyle.add(new float[]{px, face, d.center ? 1 : 0});
@@ -152,6 +159,14 @@ public final class T6KotBitmapRenderer implements KotBitmapRenderer {
             int face = (int) style[1];
             paint.setTextSize(style[0]);
             paint.setTypeface(face == 2 ? semiBold : face == 1 ? medium : regular);
+            if (style[2] == 2) {
+                int cut = row.indexOf(KotLineDesc.LEFT_RIGHT);
+                String left = row.substring(0, cut), right = row.substring(cut + KotLineDesc.LEFT_RIGHT.length());
+                canvas.drawText(left, margin, y + style[0], paint);
+                canvas.drawText(right, Math.max(margin, width - margin - paint.measureText(right)), y + style[0], paint);
+                y += Math.round(style[0] * 1.25f);
+                continue;
+            }
             float x = style[2] == 1 ? (width - paint.measureText(row)) / 2f : margin;
             canvas.drawText(row, Math.max(margin, x), y + style[0], paint);
             y += Math.round(style[0] * 1.25f);
