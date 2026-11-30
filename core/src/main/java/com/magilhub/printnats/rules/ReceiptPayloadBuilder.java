@@ -571,7 +571,11 @@ public final class ReceiptPayloadBuilder {
     private static String orderTypeName(JsonObject order, String group) {
         if (truthy(get(order, "isSalesOrder"))) return "SALE";
         String urbanPiper = OrderTypeNames.urbanPiper(order);
-        if (urbanPiper != null) return urbanPiper;
+        if (urbanPiper != null) {
+            // Lead (30 Nov): the platform heads an UrbanPiper receipt like the KOT; Delivery / Pickup when unknown.
+            String platform = KotPayloadBuilder.urbanPiperPlatform(order);
+            return platform.isEmpty() ? urbanPiper : platform;
+        }
         boolean hasGroup = group != null && !group.isEmpty();
         if (truthy(get(order, "orderSource")) && hasGroup) {
             // NOTE: the receipt passes orderDetails.isEventOrder (a field), unlike the KOT which parses orderSourceDetail

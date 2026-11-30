@@ -3934,7 +3934,10 @@ public class PrintUtil {
                 currentY += footerSize;
             }
 
-            String orderTypeGroup = receiptJson.getOrderTypeGroup();
+            // UrbanPiper (lead, 30 Nov): the platform ("Zomato" / "Swiggy") heads the receipt like the KOT, not
+            // Delivery / Pickup. aggregatorName is only sent for Swiggy / Zomato orders.
+            String aggregator = receiptJson.getAggregatorName() != null ? receiptJson.getAggregatorName().trim() : "";
+            String orderTypeGroup = !aggregator.isEmpty() ? aggregator : receiptJson.getOrderTypeGroup();
             String orderTable = receiptJson.getTableName();
             if (orderTypeGroup != null && !orderTypeGroup.trim().isEmpty()) {
                 String oTypeGroup = orderTypeGroup;
@@ -5135,7 +5138,10 @@ public class PrintUtil {
                 currentY += footerSize;
             }
 
-            String orderTypeGroup = receiptJson.getOrderTypeGroup();
+            // UrbanPiper (lead, 30 Nov): the platform ("Zomato" / "Swiggy") heads the receipt like the KOT, not
+            // Delivery / Pickup. aggregatorName is only sent for Swiggy / Zomato orders.
+            String aggregator = receiptJson.getAggregatorName() != null ? receiptJson.getAggregatorName().trim() : "";
+            String orderTypeGroup = !aggregator.isEmpty() ? aggregator : receiptJson.getOrderTypeGroup();
             String orderTable = receiptJson.getTableName();
             if (orderTypeGroup != null && !orderTypeGroup.trim().isEmpty()) {
                 String oTypeGroup = orderTypeGroup;

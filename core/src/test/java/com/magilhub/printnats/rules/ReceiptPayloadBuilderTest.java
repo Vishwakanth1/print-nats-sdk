@@ -595,12 +595,17 @@ public class ReceiptPayloadBuilderTest {
     }
 
     @Test
-    public void urbanPiperReceiptPrintsDeliveryOrPickup() {
-        // CRWN-817 / CRWN-860
+    public void urbanPiperReceiptPrintsThePlatform() {
+        // Lead (30 Nov): the platform heads an UrbanPiper receipt like the KOT (was Delivery / Pickup, CRWN-860)
         JsonObject o = unpaidOrder();
+        o.remove("orderSourceName");
         o.addProperty("orderTypeGroup", "T");
         o.add("orderSourceDetail", j("{'serviceProvider':'URBANPIPER','channel':'swiggy','orderMode':'PICKUP'}"));
-        assertEquals("Pickup", s(builder.build(o, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
+        assertEquals("Swiggy", s(builder.build(o, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
+        o.addProperty("orderSourceName", "ZOMATO");
+        assertEquals("Zomato", s(builder.build(o, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
+        // no platform known: Delivery / Pickup as before
+        o.remove("orderSourceName");
         o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"orderMode\":\"DELIVERY\"}");
         assertEquals("Delivery", s(builder.build(o, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
     }
