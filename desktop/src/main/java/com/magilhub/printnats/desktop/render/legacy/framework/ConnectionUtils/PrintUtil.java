@@ -4002,6 +4002,13 @@ public class PrintUtil {
                 canvas.drawText("Ref No #" + refOrderNo, rightX, currentY + headerSize, paint);
                 currentY += headerSize * lineSpacingMultiplier;
             }
+            // "Server: <staff>" when the outlet turns uiFeatureFlags.showStaffNameInReceipt on (CRWN-887, QA round 3).
+            // The line had been commented out, so no desktop receipt ever showed the staff, whatever the setting.
+            if ("true".equalsIgnoreCase(String.valueOf(receiptJson.getShowStaffNameInReceipt())) && !staffName.trim().isEmpty()) {
+                paint.setTextAlign(Paint.Align.LEFT);
+                canvas.drawText("Server: " + staffName.trim(), leftX, currentY + headerSize, paint);
+                currentY += headerSize * lineSpacingMultiplier;
+            }
             // Determine currency symbol
             String currencySymbol = "";
             if (receiptJson.getBusinessDetails().getCountry() != null) {

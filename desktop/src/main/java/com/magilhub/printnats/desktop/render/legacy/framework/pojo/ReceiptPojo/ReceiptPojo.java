@@ -75,6 +75,8 @@ public class ReceiptPojo {
 
     private String showKotNumber;
     private String showReceiptNo;
+    /** uiFeatureFlags.showStaffNameInReceipt ("true" / "false"), sent by the app with the receipt. */
+    private String showStaffNameInReceipt;
     private String showRestaurantName;
 
     private boolean isSalesOrder;
@@ -314,6 +316,8 @@ public class ReceiptPojo {
     public String getShowKotNumber() {
         return showKotNumber;
     }
+
+    public String getShowStaffNameInReceipt() { return showStaffNameInReceipt; }
 
     public String getShowReceiptNo() {
         return showReceiptNo;

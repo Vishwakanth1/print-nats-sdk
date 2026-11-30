@@ -68,6 +68,23 @@ public class Java2dReceiptRendererTest {
     }
 
     /** Image receipt stream = LF, GS v 0 (432 / 576 dots), GS V 1 — PrintUtil.printReceiptFromJson. */
+    @Test
+    public void staffNameOnReceiptFollowsTheSetting() throws Exception {
+        // CRWN-887 (QA round 3): the receipt never printed the staff; it now prints "Server: <staff>" only when
+        // uiFeatureFlags.showStaffNameInReceipt is on.
+        int[] heights = new int[2];
+        String[] flags = {"true", "false"};
+        for (int i = 0; i < 2; i++) {
+            JsonObject receipt = ReceiptFixtures.fullReceipt();
+            receipt.addProperty("serverStaffName", "Berlin");
+            receipt.addProperty("showStaffNameInReceipt", flags[i]);
+            RenderResult r = render(JobKind.RECEIPT, ReceiptFixtures.receiptPayload(receipt, false), false);
+            assertFalse(r.skipReason, r.isSkipped());
+            heights[i] = EscPosPreview.rasters(r.bytes).get(0).height;
+        }
+        assertTrue("setting on adds the Server line: " + heights[0] + " vs " + heights[1], heights[0] > heights[1]);
+    }
+
     private void imageReceipt(String name, JsonObject receipt, boolean is58mm) throws Exception {
         RenderResult r = render(JobKind.RECEIPT, ReceiptFixtures.receiptPayload(receipt, false), is58mm);
         assertFalse(r.skipReason, r.isSkipped());
