@@ -73,6 +73,20 @@ public final class AggregatorPrintInfo {
     }
 
     /**
+     * The customer phone to print for an UrbanPiper order: {@code phone} followed by Swiggy's PIN for its masked number
+     * ({@code orderSourceDetail.upFeatureAction.pin}, set once the customer contact is fetched after accept), e.g.
+     * "08047123456  PIN: 4821". Unchanged when there is no phone or no PIN (Zomato sends none).
+     */
+    public static String phoneWithPin(JsonObject order, String phone) {
+        String number = trim(phone);
+        if (number.isEmpty()) return number;
+        JsonObject d = order == null ? null : sourceDetail(order.get("orderSourceDetail"));
+        JsonElement action = d == null ? null : d.get("upFeatureAction");
+        String pin = action != null && action.isJsonObject() ? trim(Json.str(action.getAsJsonObject(), "pin")) : "";
+        return pin.isEmpty() ? number : number + "  PIN: " + pin;
+    }
+
+    /**
      * The tax lines an UrbanPiper order carries in {@code orderSourceDetail.taxBreakup}, in order, values above 0
      * only: each {title, rate (may be null), value}. Empty for every other order.
      */

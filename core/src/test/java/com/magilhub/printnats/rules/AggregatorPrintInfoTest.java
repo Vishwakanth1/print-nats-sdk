@@ -109,6 +109,49 @@ public class AggregatorPrintInfoTest {
         assertNull(AggregatorPrintInfo.of(order("OT-P"), "IN"));
     }
 
+    // ---- customer phone and Swiggy PIN on the KOT / receipt (CRWN-825) -----------------------------------
+
+    private static JsonObject withSource(JsonObject detail, String sourceName, String phone) {
+        JsonObject o = orderWith(detail, true);
+        o.addProperty("orderSourceName", sourceName);
+        o.addProperty("phone", phone);
+        return o;
+    }
+
+    @Test
+    public void kotKeepsTheCustomerNumberForSwiggyAndZomato() {
+        KotPayloadBuilder b = new KotPayloadBuilder(restaurantIn(), dates);
+        JsonObject zomato = withSource(detail("URBANPIPER", "ZOMATO", "4821", "ZO-1"), "Zomato", "8552228111");
+        assertEquals("8552228111", Json.str(b.kot(zomato, null, false), "phone"));
+        JsonObject swiggy = withSource(detail("URBANPIPER", "SWIGGY", "5566", "SW-1"), "Swiggy", "8552228111");
+        assertEquals("8552228111", Json.str(b.kot(swiggy, null, false), "phone"));
+    }
+
+    @Test
+    public void kotAndReceiptAddSwiggysPinToTheMaskedNumber() {
+        JsonObject d = detail("URBANPIPER", "SWIGGY", "5566", "SW-1");
+        JsonObject action = new JsonObject();
+        action.addProperty("action", "fetch_customer_data");
+        action.addProperty("pin", "4821");
+        d.add("upFeatureAction", action);
+        JsonObject o = withSource(d, "Swiggy", "08047123456");
+        assertEquals("08047123456  PIN: 4821",
+                Json.str(new KotPayloadBuilder(restaurantIn(), dates).kot(o, null, false), "phone"));
+        assertEquals("08047123456  PIN: 4821", AggregatorPrintInfo.phoneWithPin(o, "08047123456"));
+        assertEquals("no number, no PIN line", "", AggregatorPrintInfo.phoneWithPin(o, " "));
+    }
+
+    @Test
+    public void otherThirdPartyOrdersStillPrintNoNumberOnTheKot() {
+        JsonObject kh = order("OT-P");
+        kh.addProperty("orderSourceName", "KitchenHub");
+        kh.addProperty("phone", "8552228111");
+        assertEquals("", Json.str(new KotPayloadBuilder(restaurantIn(), dates).kot(kh, null, false), "phone"));
+        JsonObject usZomato = withSource(detail("URBANPIPER", "ZOMATO", "1", "2"), "Zomato", "8552228111");
+        assertEquals("outside India: unchanged rule", "",
+                Json.str(new KotPayloadBuilder(restaurant(null), dates).kot(usZomato, null, false), "phone"));
+    }
+
     // ---- KotPayloadBuilder -------------------------------------------------------------------------
 
     @Test
