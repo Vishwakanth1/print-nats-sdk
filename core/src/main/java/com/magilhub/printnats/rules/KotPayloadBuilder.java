@@ -69,13 +69,11 @@ public final class KotPayloadBuilder {
 
         boolean hideCustomer = "D".equals(group) && !"true".equals(r.flag("showCustomerDataInKot"));
         String sourceName = str(order, "orderSourceName");
-        // Swiggy / Zomato via UrbanPiper keep the customer number on the KOT (QA, CRWN-825), with Swiggy's PIN for its
-        // masked number; every other third-party order (KitchenHub, DoorDash ...) still prints none (MerchantApp).
+        // Swiggy / Zomato via UrbanPiper keep the customer number on the KOT (QA, CRWN-825); every other third-party
+        // order (KitchenHub, DoorDash ...) still prints none (MerchantApp).
         boolean aggregatorCustomer = AggregatorPrintInfo.of(order, r.country()) != null;
         if ((sourceName != null && sourceName.length() > 1 && !aggregatorCustomer) || hideCustomer) {
             p.addProperty("phone", "");
-        } else if (aggregatorCustomer) {
-            p.addProperty("phone", AggregatorPrintInfo.phoneWithPin(order, str(order, "phone")));
         }
         if (hideCustomer) p.addProperty("fullName", "");
 

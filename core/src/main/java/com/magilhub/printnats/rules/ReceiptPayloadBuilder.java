@@ -200,10 +200,6 @@ public final class ReceiptPayloadBuilder {
         JsonObject u = order.deepCopy();
         u.add("fullName", Js.or(get(order, "fullName"), new JsonPrimitive("")).deepCopy());
         u.add("phone", Js.or(get(order, "phone"), new JsonPrimitive("")).deepCopy());
-        // Swiggy's PIN for its masked customer number prints with the number (CRWN-825).
-        if (AggregatorPrintInfo.of(order, restaurant.country()) != null && u.get("phone").isJsonPrimitive()) {
-            u.addProperty("phone", AggregatorPrintInfo.phoneWithPin(order, u.get("phone").getAsString()));
-        }
         // The order's customer GST number -- printed as "Customer GST No: ..." after the customer data on both
         // the text and the image receipt (user spec 2026-10-30). Only added when the order carries one, so a
         // payload for an order without a customer GST stays key-for-key identical to optimizeReceiptData's.

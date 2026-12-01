@@ -109,7 +109,7 @@ public class AggregatorPrintInfoTest {
         assertNull(AggregatorPrintInfo.of(order("OT-P"), "IN"));
     }
 
-    // ---- customer phone and Swiggy PIN on the KOT / receipt (CRWN-825) -----------------------------------
+    // ---- customer phone on the KOT (CRWN-825) -----------------------------------
 
     private static JsonObject withSource(JsonObject detail, String sourceName, String phone) {
         JsonObject o = orderWith(detail, true);
@@ -125,20 +125,6 @@ public class AggregatorPrintInfoTest {
         assertEquals("8552228111", Json.str(b.kot(zomato, null, false), "phone"));
         JsonObject swiggy = withSource(detail("URBANPIPER", "SWIGGY", "5566", "SW-1"), "Swiggy", "8552228111");
         assertEquals("8552228111", Json.str(b.kot(swiggy, null, false), "phone"));
-    }
-
-    @Test
-    public void kotAndReceiptAddSwiggysPinToTheMaskedNumber() {
-        JsonObject d = detail("URBANPIPER", "SWIGGY", "5566", "SW-1");
-        JsonObject action = new JsonObject();
-        action.addProperty("action", "fetch_customer_data");
-        action.addProperty("pin", "4821");
-        d.add("upFeatureAction", action);
-        JsonObject o = withSource(d, "Swiggy", "08047123456");
-        assertEquals("08047123456  PIN: 4821",
-                Json.str(new KotPayloadBuilder(restaurantIn(), dates).kot(o, null, false), "phone"));
-        assertEquals("08047123456  PIN: 4821", AggregatorPrintInfo.phoneWithPin(o, "08047123456"));
-        assertEquals("no number, no PIN line", "", AggregatorPrintInfo.phoneWithPin(o, " "));
     }
 
     @Test
