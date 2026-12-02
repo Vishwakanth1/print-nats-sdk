@@ -1563,6 +1563,11 @@ public class PrintUtil {
                  // "Paid by". Mirrors the image path (:4563).
                  String paidByKey = isRefundStatusCode(firstTxnStatusCode(receipt.getTransactions())) ? "Refund by " : "Paid by ";
                  printerCommands.printText("\n " + paidByLine(paidByKey, receipt.getTransactions().get(0).getTenderType(), receipt.getTransactions().get(0).getAmountTendered(), receipt.getCountryCd())  + "\n", fontStyle);
+                 // Cash orders: what the customer handed over + the change due, right under Paid (MerchantApp R41).
+                 if (receipt.getCashTendered() != null && !receipt.getCashTendered().isEmpty()) {
+                     printerCommands.printText("Cash Tendered " + receipt.getCashTendered() + "\n", fontStyle);
+                     printerCommands.printText("Change " + (receipt.getCashChange() != null ? receipt.getCashChange() : "0.00") + "\n", fontStyle);
+                 }
              }
             }
 
@@ -4854,6 +4859,20 @@ public class PrintUtil {
                             currentY += paymentValueSize * lineSpacingMultiplier;
                         }
                     }
+                    // Cash orders: Cash Tendered + Change rows right under the Paid line (MerchantApp R41).
+                    if (receiptJson.getCashTendered() != null && !receiptJson.getCashTendered().isEmpty()) {
+                        paint.setTextAlign(Paint.Align.LEFT);
+                        canvas.drawText("Cash Tendered", padding, currentY + paymentValueSize, paint);
+                        paint.setTextAlign(Paint.Align.RIGHT);
+                        canvas.drawText(currencySymbol + receiptJson.getCashTendered(), width - padding, currentY + paymentValueSize, paint);
+                        currentY += paymentValueSize * lineSpacingMultiplier;
+
+                        paint.setTextAlign(Paint.Align.LEFT);
+                        canvas.drawText("Change", padding, currentY + paymentValueSize, paint);
+                        paint.setTextAlign(Paint.Align.RIGHT);
+                        canvas.drawText(currencySymbol + (receiptJson.getCashChange() != null ? receiptJson.getCashChange() : "0.00"), width - padding, currentY + paymentValueSize, paint);
+                        currentY += paymentValueSize * lineSpacingMultiplier;
+                    }
                     currentY += headerSize + sectionSpacing / 2;
                 }
             }
@@ -5439,6 +5458,20 @@ public class PrintUtil {
                         canvas.drawText(wline, width / 2, currentY + paymentValueSize, paint);
                         currentY += paymentValueSize * lineSpacingMultiplier;
                     }
+                }
+                // Cash orders: Cash Tendered + Change rows right under the Paid line (MerchantApp R41).
+                if (receiptJson.getCashTendered() != null && !receiptJson.getCashTendered().isEmpty()) {
+                    paint.setTextAlign(Paint.Align.LEFT);
+                    canvas.drawText("Cash Tendered", padding, currentY + paymentValueSize, paint);
+                    paint.setTextAlign(Paint.Align.RIGHT);
+                    canvas.drawText(currencySymbol + receiptJson.getCashTendered(), width - padding, currentY + paymentValueSize, paint);
+                    currentY += paymentValueSize * lineSpacingMultiplier;
+
+                    paint.setTextAlign(Paint.Align.LEFT);
+                    canvas.drawText("Change", padding, currentY + paymentValueSize, paint);
+                    paint.setTextAlign(Paint.Align.RIGHT);
+                    canvas.drawText(currencySymbol + (receiptJson.getCashChange() != null ? receiptJson.getCashChange() : "0.00"), width - padding, currentY + paymentValueSize, paint);
+                    currentY += paymentValueSize * lineSpacingMultiplier;
                 }
                 currentY += headerSize + sectionSpacing / 2;
             }

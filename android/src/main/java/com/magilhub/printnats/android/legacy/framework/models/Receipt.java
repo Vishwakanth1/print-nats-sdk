@@ -412,6 +412,19 @@ public class Receipt {
     @Expose
     private boolean isSalesOrder;
 
+    // Cash orders only: amount handed over + change due (empty otherwise) — MerchantApp Release-41.
+    @SerializedName("cashTendered")
+    @Expose
+    private String cashTendered;
+
+    @SerializedName("cashChange")
+    @Expose
+    private String cashChange;
+
+    public String getCashTendered() { return cashTendered; }
+
+    public String getCashChange() { return cashChange; }
+
     @SerializedName("cashInfo")
     @Expose
     private Object cashInfo;

@@ -74,6 +74,14 @@ public class ReceiptPojo {
 
     private boolean isSalesOrder;
 
+    // Cash orders only: amount handed over + change due (empty otherwise) — MerchantApp Release-41.
+    private String cashTendered;
+    private String cashChange;
+
+    public String getCashTendered() { return cashTendered; }
+
+    public String getCashChange() { return cashChange; }
+
     private EodTipConfig eodTipConfig;
 
     private LoyaltyPointReceipt loyalty_point_receipt;
