@@ -26,6 +26,10 @@ public final class ThermalStatusQuery {
             socket.setSoTimeout(READ_TIMEOUT_MS);
             OutputStream out = socket.getOutputStream();
             InputStream in = socket.getInputStream();
+            // A printer with Automatic Status Back on sends its own status bytes as soon as the connection opens; read
+            // as the answer to DLE EOT 1 they shifted every later answer by one, and an old byte read as DLE EOT 2's
+            // flagged "Cover open" with the cover closed (maghilOrder QA #81). Drop whatever is already waiting.
+            drain(in);
             int got = 0;
             Integer s1 = sendAndRead(out, in, CMD_DLE_EOT_1);
             if (s1 != null) {
@@ -73,9 +77,36 @@ public final class ThermalStatusQuery {
             out.write(cmd);
             out.flush();
             int b = in.read();
-            return b < 0 ? null : b & 0xFF;
+            if (b < 0) return null;
+            b &= 0xFF;
+            // Not a real-time status byte (ASB data, an echo, a late answer to an earlier query): treated as no answer
+            // rather than read as faults, and what is left behind is dropped so the next query starts clean.
+            if (!isStatusByte(b)) {
+                drain(in);
+                return null;
+            }
+            return b;
         } catch (IOException timeoutOrIo) {
             return null;
+        }
+    }
+
+    /**
+     * ESC/POS DLE EOT 1–4 answers all carry the same fixed bits: bit 0 = 0, bit 1 = 1, bit 4 = 1, bit 7 = 0
+     * (0bx0xx_x01x0 pattern 0x12 under mask 0x93). Anything else is not a status answer.
+     */
+    static boolean isStatusByte(int b) {
+        return (b & 0x93) == 0x12;
+    }
+
+    private static void drain(InputStream in) {
+        try {
+            int n;
+            while ((n = in.available()) > 0) {
+                if (in.skip(n) <= 0) break;
+            }
+        } catch (IOException ignored) {
+            // nothing to drop
         }
     }
 }
