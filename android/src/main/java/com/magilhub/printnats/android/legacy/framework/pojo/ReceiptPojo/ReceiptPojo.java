@@ -89,6 +89,8 @@ public class ReceiptPojo {
     public static class BusinessDetails {
         private String name;
         private String logo;
+        // The LOGO media, printed when `logo` (a configured receipt logo) cannot be loaded (maghilOrder QA #118).
+        private String fallbackLogo;
         private String caption;
         private String address;
         private String contactNumber;
@@ -98,6 +100,7 @@ public class ReceiptPojo {
 
         public String getName() { return name; }
         public String getLogo() { return logo; }
+        public String getFallbackLogo() { return fallbackLogo; }
         public String getCaption() { return caption; }
         public String getAddress() { return address; }
         public String getContactNumber() { return contactNumber; }

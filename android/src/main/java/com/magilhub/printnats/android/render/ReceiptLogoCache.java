@@ -64,9 +64,13 @@ public final class ReceiptLogoCache {
         return null;
     }
 
-    /** Download the restaurant's logo in the background if this device doesn't have it yet. */
+    /** Download the restaurant's logo (and the app's fallback logo) in the background if this device doesn't have it. */
     public static void prefetch(Context context, JsonObject restaurant) {
-        final String url = urlFrom(restaurant);
+        prefetchUrl(context, urlFrom(restaurant));
+        if (restaurant != null) prefetchUrl(context, str(restaurant, "receiptLogoFallbackUrl"));
+    }
+
+    private static void prefetchUrl(Context context, final String url) {
         if (context == null || url == null) return;
         final Context app = context.getApplicationContext();
         if (file(app, url).length() > 0) return;

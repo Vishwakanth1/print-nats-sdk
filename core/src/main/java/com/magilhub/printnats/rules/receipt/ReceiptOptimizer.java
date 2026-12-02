@@ -113,6 +113,7 @@ public final class ReceiptOptimizer {
         JsonObject business = new JsonObject();
         put(business, "name", get(bd, "name"));
         put(business, "logo", get(bd, "logo"));
+        put(business, "fallbackLogo", get(bd, "fallbackLogo"));
         put(business, "caption", get(bd, "caption"));
         put(business, "address", get(bd, "address"));
         put(business, "contactNumber", get(bd, "contactNumber"));

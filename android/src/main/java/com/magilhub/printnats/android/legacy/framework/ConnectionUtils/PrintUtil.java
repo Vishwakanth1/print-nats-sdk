@@ -3827,6 +3827,12 @@ public class PrintUtil {
                     // SDK: this device's saved copy first (prints offline), else download + save
                     // (MerchantApp offline sends logoBase64 in the payload instead — see ReceiptLogoCache).
                     android.graphics.Bitmap logoBitmap = com.magilhub.printnats.android.render.ReceiptLogoCache.load(context, logoUrl);
+                    if (logoBitmap == null) {
+                        String fallbackLogo = receiptJson.getBusinessDetails().getFallbackLogo();
+                        if (fallbackLogo != null && !fallbackLogo.trim().isEmpty() && !fallbackLogo.trim().equals(logoUrl.trim())) {
+                            logoBitmap = com.magilhub.printnats.android.render.ReceiptLogoCache.load(context, fallbackLogo);
+                        }
+                    }
                     if (logoBitmap != null) {
                         int targetWidth = Math.round(effectiveWidth * 0.6f);
                         int targetHeight = Math.round(((float) logoBitmap.getHeight()) * ((float) targetWidth) / ((float) logoBitmap.getWidth()));
@@ -5042,6 +5048,12 @@ public class PrintUtil {
                     // SDK: this device's saved copy first (prints offline), else download + save
                     // (MerchantApp offline sends logoBase64 in the payload instead — see ReceiptLogoCache).
                     android.graphics.Bitmap logoBitmap = com.magilhub.printnats.android.render.ReceiptLogoCache.load(context, logoUrl);
+                    if (logoBitmap == null) {
+                        String fallbackLogo = receiptJson.getBusinessDetails().getFallbackLogo();
+                        if (fallbackLogo != null && !fallbackLogo.trim().isEmpty() && !fallbackLogo.trim().equals(logoUrl.trim())) {
+                            logoBitmap = com.magilhub.printnats.android.render.ReceiptLogoCache.load(context, fallbackLogo);
+                        }
+                    }
                     if (logoBitmap != null) {
                         int targetWidth = Math.round(effectiveWidth * 0.6f);
                         int targetHeight = Math.round(((float) logoBitmap.getHeight()) * ((float) targetWidth) / ((float) logoBitmap.getWidth()));

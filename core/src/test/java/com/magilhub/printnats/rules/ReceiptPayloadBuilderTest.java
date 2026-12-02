@@ -134,6 +134,25 @@ public class ReceiptPayloadBuilderTest {
         return out;
     }
 
+    // ---- receipt logo: the app's choice (configured receipt logo), LOGO media as fallback (QA #118) ---
+
+    @Test
+    public void receiptLogoIsTheAppsChoiceWithTheMediaLogoAsFallback() {
+        JsonObject rd = restaurantJson("US");
+        rd.addProperty("receiptLogoUrl", "https://cdn.test/bw-logo.png");
+        rd.addProperty("receiptLogoFallbackUrl", "https://img.test/image/M1.png");
+        JsonObject bd = builder.build(paidOrder(), new Restaurant(rd), new FakeServices()).payload.getAsJsonObject("businessDetails");
+        assertEquals("https://cdn.test/bw-logo.png", s(bd, "logo"));
+        assertEquals("https://img.test/image/M1.png", s(bd, "fallbackLogo"));
+    }
+
+    @Test
+    public void noAppLogoMeansTheMediaLogoAsBefore() {
+        JsonObject bd = builder.build(paidOrder(), restaurant(), new FakeServices()).payload.getAsJsonObject("businessDetails");
+        assertEquals("https://img.test/image/M1.png", s(bd, "logo"));
+        assertEquals("https://img.test/image/M1.png", s(bd, "fallbackLogo"));
+    }
+
     // ---- loyalty block of an order the loyalty service has not scored yet (maghilOrder QA #55) ------
 
     @Test

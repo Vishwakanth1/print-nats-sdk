@@ -234,7 +234,14 @@ public final class ReceiptPayloadBuilder {
         String[] branchParts = branch.split(",", -1);
         JsonObject business = new JsonObject();
         business.addProperty("name", branchParts[0]);
-        business.addProperty("logo", imageUrl(rd, "LOGO", services));
+        // The app's logo choice (restaurant.receiptLogoUrl: uiFeatureFlags.receiptImagePath when configured, else the
+        // LOGO media — maghilOrder QA #118, MerchantApp Release-41 getReceiptLogoURL); the LOGO media rides along as
+        // fallbackLogo, printed when the configured one cannot be loaded.
+        String mediaLogo = imageUrl(rd, "LOGO", services);
+        String appLogo = Json.str(rd, "receiptLogoUrl");
+        business.addProperty("logo", appLogo != null && !appLogo.trim().isEmpty() ? appLogo.trim() : mediaLogo);
+        String appFallback = Json.str(rd, "receiptLogoFallbackUrl");
+        business.addProperty("fallbackLogo", appFallback != null && !appFallback.trim().isEmpty() ? appFallback.trim() : mediaLogo);
         JsonElement gst = get(rd, "gstNo");
         business.add("caption", truthy(gst) && jsLength(gst) > 0 ? gst.deepCopy() : new JsonPrimitive(""));
         put(business, "email", get(rd, "email"));
