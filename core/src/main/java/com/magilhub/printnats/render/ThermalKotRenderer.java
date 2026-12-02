@@ -15,11 +15,12 @@ import static com.magilhub.printnats.render.KotText.notEmpty;
  * (Release-25.1) with printer I/O removed: it returns the exact bytes the old code streamed to the
  * connection after {@code connect()}; the transport sends them.
  *
- * <p>Template selection ({@link #resolveTemplate}): "2", "3", "4", "5", "6" → shared line layout
- * ({@link KotLines}); null/blank → "3" (SDK default); anything else → legacy Template 1.
+ * <p>Template selection ({@link #resolveTemplate}): "2", "4", "5", "6" → shared line layout ({@link KotLines});
+ * null/blank → "1"; anything else — "3" included — → legacy Template 1. That is MerchantApp's thermal dispatch
+ * ({@code PrintUtil}: only 2/4/5/6 have their own layout; Template 3 exists on Star printers only). QA #117.
  */
 public final class ThermalKotRenderer {
-    public static final String DEFAULT_TEMPLATE = "3";
+    public static final String DEFAULT_TEMPLATE = "1";
 
     /** Uniform gap (dots) after every Template-2/3/4/5 line via ESC J. */
     private static final int T4_LINE_GAP_DOTS = 15;
@@ -60,9 +61,6 @@ public final class ThermalKotRenderer {
                 // T4 honours kotItemFontSize but defaults BIG.
                 return lineTemplate(receipt, stationName, isStation, is58mm,
                         KotText.kotItemSize(receipt.getKotItemFontSize(), true), null, template, nowMillis, null);
-            case "3":
-                // T3 = Star T3 layout; Star T3 always prints items 2x2 and ignores kotItemFontSize.
-                return lineTemplate(receipt, stationName, isStation, is58mm, KotLineDesc.SIZE_BIG, null, template, nowMillis, null);
             case "2":
             case "5":
                 // T2 (HBB, MS-1718) and its clone T5: small default size + configurable case.

@@ -24,10 +24,10 @@ JAVA_HOME=~/.jenv/versions/11 ./gradlew :parity:testDebugUnitTest -PmerchantAppD
 | Thermal KOT T2 / T4 / T5 | `getAsyncKotPrinterT4Impl` + `buildKotLines` | `KotLines` + `ThermalKotRenderer` | byte-for-byte | ✅ |
 | Thermal KOT **T6** — text mode (fallback) | `getAsyncKotPrinterT6` + `buildKotLines(orderHeader=true)` | same, `orderHeader` branch, no rasteriser | layout pinned by `KotT6ImageModeTest`; NOT byte-compared (deviations 3b, 3c) | ✅ by test |
 | Thermal KOT **T6** — image mode (what ships) | `renderT6KotBitmap` at `d2228e6bb^` (MerchantApp's tip reverted it) | `spi/KotBitmapRenderer` → `T6KotBitmapRenderer` (Android Canvas / desktop Java2D) | line roles unit-tested; the bitmap needs a Canvas, so JVM coverage is the desktop twin + a real print | ✅ deliberate divergence from the tip |
-| Thermal KOT **T3** (new) | none — "3" fell through to T1 | = legacy T4 with items forced BIG | byte-for-byte vs legacy T4 | ✅ |
+| Thermal KOT "3" | falls through to T1 (no thermal T3) | same — falls through to T1 (QA #117, 2026-12-02; the SDK's own thermal T3 was removed) | byte-for-byte vs legacy with templateNo 3 | ✅ |
 | Star KOT T1–T6 | `StarPrintUtil.printStarKot*` | `StarKotTemplates` (mechanical port) | ICommandBuilder call-for-call | ✅ |
 | Modifier font size (`uiFeatureFlags.kotModifierFontSize`) | `kotModifierSize` — Star T5/T6 only; thermal T2–T5 size modifiers with the item | `KotText.kotModifierSize` | call-for-call across the size ladder | ✅ |
-| Default template (blank `templateNo`) | JS fallback `"1"` | `"3"` | unit | ✅ intentional change |
+| Default template (blank `templateNo`) | JS fallback `"1"` | `"1"` (was `"3"` until QA #117) | unit | ✅ |
 | Receipt payload (printNetworkReceipt + optimizeReceiptData) | JS (27.4) | `ReceiptPayloadBuilder` | 16 unit tests, values derived from JS | ✅ (see receipt-port-notes.md) |
 | Receipt / EOD rendering | `PrintUtil.getAsyncEscPosPrintReceipt` / `getAsyncEODPrinter` | Android: the same code copied mechanically (`android/legacy`), captured to bytes | by construction; device check pending | ✅ Android / ⏳ desktop (Java2D) |
 | Printer IP rediscovery | `showAlert` → `SubnetDevices` MAC match → `updatePrinterIP` + `updateIPAddress` event → `retryPrintWithNewIp` (receipts only) | `discovery/PrinterRediscovery` + `MacLocator` (/24 sweep, ARP cache: /proc/net/arp, `ip neigh`, `arp -a`) → `onPrinterAddressChanged` → host EditPrinter; failed receipts of that printer re-queued | unit (`DiscoveryTest`) | ✅ (see notes below) |
@@ -43,7 +43,7 @@ Mutation-checked: changing one byte/string in either renderer fails the suite.
 |---|---|---|---|
 | 1 | Thermal T2–T5 footer | card `last4` with `<4` chars → `StringIndexOutOfBounds`, KOT not printed | printed as-is (same guard Star already had) |
 | 2 | Thermal T1 | `kotFontStyle == null` → NPE, KOT not printed | treated as empty |
-| 3 | Template dispatch | blank `templateNo` → T1 (JS default "1"); native Star path NPEs on null | blank → T3 |
+| 3 | Template dispatch | blank `templateNo` → T1 (JS default "1"); native Star path NPEs on null | blank → T1 (QA #117; was T3) — no NPE |
 | 3c | Thermal T6 item / modifier spacing | `1 Chicken Biryani`, group flush left, option `" "+count+" "+name`, note indent 2 | quantity→name gap 2, group indent 2, option indent 3 with a 2-space gap after the count, note indent 3; no count ⇒ no leftover gap (user 2026-10-30). T1–T5 unchanged |
 | 3b | Thermal T6 print mode | MerchantApp's 35.5-p TIP prints T6 as firmware text (`d2228e6bb` deleted the bitmap renderer) | T6 prints as ONE BITMAP again, restoring `d2228e6bb^`, at the user's request — text mode stays as the fallback when no rasteriser is configured, and that fallback is what the parity suite checks |
 | 3a | Thermal T6 "Printed:" time | `PrintUtil` reads the wall clock inside `buildKotLines` | the renderer's injected `nowMillis` (same as the 45-min freshness guard) — identical output, but a rendered ticket is reproducible |
@@ -94,7 +94,7 @@ Covered by `RulesTest`, `PrintPipelineTest`, `EndToEndIT`.
 | 15 | `format(new Date("undefined…"))` RangeError aborted the whole KOT | Field printed empty |
 | 16 | One physical printer with several station tags = several independent queues (concurrent sends to one device) | One lane per physical printer (connection + address) |
 | 17 | Reprint jobs without `locationId` in their data were not published | Falls back to the configured location |
-| 18 | Blank `templateNo` → "1" | → "3" (agreed) |
+| 18 | Blank `templateNo` → "1" | → "1" (was "3"; back to MerchantApp for QA #117) |
 
 IP rediscovery notes: same trigger (a receipt's final failure on a LAN printer stored as `ip|mac`) and same
 retry scope (receipts only; `rediscovery().setIncludeKot(true)` extends it to KOTs — off by default). Differences:

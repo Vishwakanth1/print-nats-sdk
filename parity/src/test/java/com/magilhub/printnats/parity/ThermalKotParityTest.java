@@ -275,17 +275,16 @@ public class ThermalKotParityTest {
         assertTrue("fixture matrix too small: " + checked, checked > 100);
     }
 
-    /** New thermal T3 == legacy thermal T4 with items forced BIG (Star T3 layout, 2x2 items). */
+    /** QA #117: thermal "3" prints legacy Template 1, as MerchantApp's PrintUtil (no thermal T3 there). */
     @Test
-    public void thermalTemplate3EqualsLegacyTemplate4WithBigItems() throws Exception {
+    public void thermalTemplate3PrintsLikeLegacyTemplate3() throws Exception {
         int checked = 0;
         for (Case c : cases()) {
-            if (!c.name.startsWith("T4-") || c.name.contains("-size-")) continue;
+            if (c.name.contains("-size-")) continue;
             JsonObject legacyJson = c.json.deepCopy();
-            legacyJson.remove("kotItemFontSize"); // legacy T4 default = BIG
+            legacyJson.addProperty("templateNo", "3");
             JsonObject sdkJson = c.json.deepCopy();
             sdkJson.addProperty("templateNo", "3");
-            sdkJson.addProperty("kotItemFontSize", "size0"); // must be ignored by T3
             assertSameBytes(c.name + " as T3", legacy(c, legacyJson), sdk(c, sdkJson));
             checked++;
         }
@@ -293,9 +292,9 @@ public class ThermalKotParityTest {
     }
 
     @Test
-    public void blankTemplateDefaultsToThree() {
-        assertEquals("3", ThermalKotRenderer.resolveTemplate(null));
-        assertEquals("3", ThermalKotRenderer.resolveTemplate(" "));
+    public void blankTemplateDefaultsToOne() {
+        assertEquals("1", ThermalKotRenderer.resolveTemplate(null));
+        assertEquals("1", ThermalKotRenderer.resolveTemplate(" "));
         assertEquals("1", ThermalKotRenderer.resolveTemplate("1"));
     }
 }

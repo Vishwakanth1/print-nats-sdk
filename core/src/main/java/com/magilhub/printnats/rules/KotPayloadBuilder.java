@@ -13,11 +13,12 @@ import static com.magilhub.printnats.rules.Json.str;
 
 /**
  * Builds the KOT print payload (the JSON MerchantApp hands to native {@code printKot}) exactly like
- * {@code useNetworkPrintService.tsx} printNetworkKOT / printNetworkEditKOT (Release-25.1), except that a
- * blank {@code templateNo} defaults to "3" (SDK decision) instead of "1".
+ * {@code useNetworkPrintService.tsx} printNetworkKOT / printNetworkEditKOT (Release-25.1). A blank
+ * {@code templateNo} defaults to "1", as MerchantApp ({@code uiFeatureFlags.templateNo || "1"}) — QA #117: the SDK's
+ * own default "3" printed Template 3 on thermal printers where MerchantApp prints Template 1.
  */
 public final class KotPayloadBuilder {
-    public static final String DEFAULT_TEMPLATE = "3";
+    public static final String DEFAULT_TEMPLATE = "1";
 
     private final Restaurant r;
     private final PrintDates dates;

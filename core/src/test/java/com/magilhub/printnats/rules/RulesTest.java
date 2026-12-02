@@ -32,7 +32,7 @@ public class RulesTest {
     @Test
     public void kotPayloadMatchesJsBuilder() {
         JsonObject p = new KotPayloadBuilder(restaurant(null), dates).kot(order("OT-P"), null, false);
-        assertEquals("blank templateNo → SDK default 3", "3", s(p, "templateNo"));
+        assertEquals("blank templateNo → MerchantApp default 1 (QA #117)", "1", s(p, "templateNo"));
         assertEquals("outlet zone (Chicago), not device zone", "09/23/2026", s(p, "orderDate"));
         assertEquals("02:15:02 PM", s(p, "orderTime"));
         assertEquals("US", s(p, "countryCd"));
