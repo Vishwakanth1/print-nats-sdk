@@ -33,8 +33,9 @@ public class RulesTest {
     public void kotPayloadMatchesJsBuilder() {
         JsonObject p = new KotPayloadBuilder(restaurant(null), dates).kot(order("OT-P"), null, false);
         assertEquals("blank templateNo → MerchantApp default 1 (QA #117)", "1", s(p, "templateNo"));
-        assertEquals("outlet zone (Chicago), not device zone", "09/23/2026", s(p, "orderDate"));
-        assertEquals("02:15:02 PM", s(p, "orderTime"));
+        // Template 1 (MerchantApp's old layout) prints "ddMMM" / "hh:mm a"; the outlet's zone, not the device's.
+        assertEquals("outlet zone (Chicago), not device zone", "23Sep", s(p, "orderDate"));
+        assertEquals("02:15 PM", s(p, "orderTime"));
         assertEquals("US", s(p, "countryCd"));
         assertEquals("Online Pickup", s(p, "orderTypeGroup"));
         assertEquals("P", s(p, "orderType"));

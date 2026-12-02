@@ -134,6 +134,28 @@ public class ReceiptPayloadBuilderTest {
         return out;
     }
 
+    // ---- loyalty block of an order the loyalty service has not scored yet (maghilOrder QA #55) ------
+
+    @Test
+    public void localLoyaltyPointReceiptPrintsWhenTheServiceHasNone() {
+        JsonObject o = paidOrder();
+        o.add("localLoyaltyPointReceipt", j("{'program':{'name':null,'is_paused':false},'points_earned':{'total_points':21},"
+                + "'balance_after':121,'points_name':'Stars','promotions_applied':[]}"));
+        JsonObject loy = builder.build(o, restaurant(), new FakeServices()).payload.getAsJsonObject("loyalty_point_receipt");
+        assertEquals("{\"total_points\":21}", loy.get("points_earned").toString());
+        assertEquals(121, loy.get("balance_after").getAsInt());
+    }
+
+    @Test
+    public void theServicesLoyaltyBlockWinsOverTheLocalOne() {
+        JsonObject o = paidOrder();
+        o.add("localLoyaltyPointReceipt", j("{'points_earned':{'total_points':21}}"));
+        FakeServices svc = new FakeServices();
+        svc.loyalty = j("{'points_earned':{'total_points':42}}");
+        JsonObject loy = builder.build(o, restaurant(), svc).payload.getAsJsonObject("loyalty_point_receipt");
+        assertEquals("{\"total_points\":42}", loy.get("points_earned").toString());
+    }
+
     // ---- 0. customer GST number ------------------------------------------------------------------
 
     /**

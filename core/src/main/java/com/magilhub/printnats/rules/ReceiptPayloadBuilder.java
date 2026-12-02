@@ -123,6 +123,12 @@ public final class ReceiptPayloadBuilder {
                 loyaltyPointReceipt = null;
             }
         }
+        // The loyalty service has nothing for an order that has not synced yet (an offline tablet order): the app's own
+        // estimate (order.localLoyaltyPointReceipt — same shape) prints instead (maghilOrder QA #55).
+        if (loyaltyPointReceipt == null) {
+            JsonElement local = get(order, "localLoyaltyPointReceipt");
+            if (local != null && local.isJsonObject()) loyaltyPointReceipt = local.getAsJsonObject();
+        }
 
         // ---- pay-QR gate (~694-829) --------------------------------------------------------------------
         JsonObject splitSource = parseSourceDetail(get(order, "orderSourceDetail"));
