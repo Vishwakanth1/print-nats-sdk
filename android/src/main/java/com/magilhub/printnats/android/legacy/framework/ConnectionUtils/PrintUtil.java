@@ -434,6 +434,16 @@ public class PrintUtil {
         return currentY;
     }
 
+    /** "Paid: $13.20", not "$13.2" — the amount is a Double/number on the receipt models (maghilOrder QA #115). */
+    static String money2(Object amount) {
+        if (amount == null) return "";
+        try {
+            return String.format(java.util.Locale.US, "%.2f", Double.parseDouble(String.valueOf(amount).trim()));
+        } catch (NumberFormatException e) {
+            return String.valueOf(amount);
+        }
+    }
+
     private static LoyaltyPointReceiptRenderData getLoyaltyPointReceiptRenderData(Receipt.LoyaltyPointReceipt loyaltyPointReceipt) {
         LoyaltyPointReceiptRenderData data = new LoyaltyPointReceiptRenderData();
         if (loyaltyPointReceipt == null) {
@@ -1421,7 +1431,7 @@ public class PrintUtil {
              String CardInfo = ExtraCardInfo.contains(",")  ? ExtraCardInfo.substring(0, ExtraCardInfo.indexOf(",")) : ExtraCardInfo;
 
              // "Refund:" on a refund, matching the image path (:4349).
-             String paid = (isRefundStatusCode(receipt.getPaymentStatus().getStatusCode()) ? "Refund:" : "Paid:") + receipt.getPaymentStatus().getAmountTendered() + " " +
+             String paid = (isRefundStatusCode(receipt.getPaymentStatus().getStatusCode()) ? "Refund:" : "Paid:") + money2(receipt.getPaymentStatus().getAmountTendered()) + " " +
                      (receipt.getPaymentStatus().getRequest() != null && receipt.getPaymentStatus().getRequest().getPaymentParties() != null && !receipt.getPaymentStatus().getRequest().getPaymentParties().isEmpty()
                              ? receipt.getPaymentStatus().getRequest().getPaymentParties().get(0).getPaymentCurrency() : "");
              String cardNum = receipt.getPaymentStatus().getResponse().getToken();
@@ -1496,7 +1506,7 @@ public class PrintUtil {
                  String CardInfo = ExtraCardInfo.contains(",")  ? ExtraCardInfo.substring(0, ExtraCardInfo.indexOf(",")) : ExtraCardInfo;
 
                  // "Refund:" on a refund, matching the image path (:4468).
-                 String paid = (isRefundStatusCode(transaction.getStatusCode()) ? "Refund:" : "Paid:") + transaction.getAmountTendered() + " " +
+                 String paid = (isRefundStatusCode(transaction.getStatusCode()) ? "Refund:" : "Paid:") + money2(transaction.getAmountTendered()) + " " +
                          (paymentRequest != null && paymentRequest.getPaymentParties() != null && !paymentRequest.getPaymentParties().isEmpty()
                                  ? paymentRequest.getPaymentParties().get(0).getPaymentCurrency() : "");
                  String tip = "Tip" + paymentResponse.getTipAmount() + " " +
@@ -4631,7 +4641,7 @@ public class PrintUtil {
 
                 String statusCode = receiptJson.getPaymentStatus().getStatusCode().toString();
                 String paidKey = (statusCode.equals("32") || statusCode.equals("26")) ? "Refund:" : statusCode.equals("71")  ? "Authorized:" : "Paid:";
-                String paidValue = currencySymbol + receiptJson.getPaymentStatus().getAmountTendered();
+                String paidValue = currencySymbol + money2(receiptJson.getPaymentStatus().getAmountTendered());
                 String tipKey =  "Tip:";
                 String tipValue = currencySymbol + receiptJson.getPaymentStatus().getResponse().getTipAmount();
                 boolean isAppliedTip = receiptJson.getPaymentStatus() != null && receiptJson.getPaymentStatus().getResponse() != null && receiptJson.getPaymentStatus().getResponse().getTipAmount() != null && Double.parseDouble(receiptJson.getPaymentStatus().getResponse().getTipAmount()) > 0;
@@ -4750,7 +4760,7 @@ public class PrintUtil {
 
                     String statusCode = transaction.getStatusCode().toString();
                     String paidKey = (statusCode.equals("32") || statusCode.equals("26")) ? "Refund:" : "Paid:";
-                    String paidValue = currencySymbol + transaction.getAmountTendered();
+                    String paidValue = currencySymbol + money2(transaction.getAmountTendered());
                     String tipKey =  "Tip:";
                     String tipValue = receiptJson.getPaymentStatus() != null ?  currencySymbol + receiptJson.getPaymentStatus().getResponse().getTipAmount() : "0";
                     boolean isAppliedTip = receiptJson.getPaymentStatus() != null && receiptJson.getPaymentStatus().getResponse() != null && receiptJson.getPaymentStatus().getResponse().getTipAmount() != null ?  Double.parseDouble(receiptJson.getPaymentStatus().getResponse().getTipAmount()) > 0 : false;
@@ -5352,7 +5362,7 @@ public class PrintUtil {
                 // (:4349, :4468) -- this one was the odd one out.
                 String paidKey = isRefundStatusCode(receiptJson.getPaymentStatus().getStatusCode())
                         ? "Refund:" : "Paid:";
-                String paidValue = currencySymbol + receiptJson.getPaymentStatus().getAmountTendered();
+                String paidValue = currencySymbol + money2(receiptJson.getPaymentStatus().getAmountTendered());
                 String tipKey =  "Tip:";
                 String tipValue = currencySymbol + receiptJson.getPaymentStatus().getResponse().getTipAmount();
                 boolean isAppliedTip = receiptJson.getPaymentStatus() != null && receiptJson.getPaymentStatus().getResponse() != null && receiptJson.getPaymentStatus().getResponse().getTipAmount() != null && receiptJson.getPaymentStatus().getResponse().getTipAmount() != null && Double.parseDouble(receiptJson.getPaymentStatus().getResponse().getTipAmount()) > 0;
@@ -5891,7 +5901,7 @@ public class PrintUtil {
                         !receipt.getPaymentStatus().getRequest().getPaymentParties().isEmpty() ?
                         receipt.getPaymentStatus().getRequest().getPaymentParties().get(0).getPaymentCurrency() : "";
 
-                authBuilder.append("Paid: " + receipt.getPaymentStatus().getAmountTendered() + " " + countryCD + "\n");
+                authBuilder.append("Paid: " + money2(receipt.getPaymentStatus().getAmountTendered()) + " " + countryCD + "\n");
                 authBuilder.append(maskedCard + "\n");
                 authBuilder.append("Merchant Id: " + receipt.getPaymentStatus().getResponse().getMerchid() + "\n");
                 authBuilder.append("Payment Id: " + receipt.getPaymentStatus().getResponse().getPayApiId() + "\n");
