@@ -127,6 +127,131 @@ public class RulesTest {
         assertEquals("Online Pickup", s(p, "orderTypeGroup"));
     }
 
+    @Test
+    public void urbanPiperKotPrintsDeliveryOrPickup() {
+        // CRWN-817 / CRWN-860: Swiggy / Zomato orders print Delivery / Pickup, not the platform or "-"
+        KotPayloadBuilder b = new KotPayloadBuilder(restaurant(null), dates);
+        JsonObject o = order("OT-P");
+        o.addProperty("orderTypeGroup", "T");
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"channel\":\"zomato\",\"orderMode\":\"DELIVERY\"}");
+        assertEquals("Delivery", s(b.kot(o, null, false), "orderTypeGroup"));
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"orderMode\":\"PICKUP\"}");
+        assertEquals("Pickup", s(b.kot(o, null, false), "orderTypeGroup"));
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\"}");
+        assertEquals("saved before orderMode", "Delivery", s(b.kot(o, null, false), "orderTypeGroup"));
+        // CRWN-836: the KOT header prints orderSourceName when set, so it is blanked for UrbanPiper (not removed)
+        o.addProperty("orderSourceName", "ZOMATO");
+        JsonObject kot = b.kot(o, null, false);
+        assertEquals("", s(kot, "orderSourceName"));
+        assertEquals("Delivery", s(kot, "orderTypeGroup"));
+        assertEquals("", s(b.editKot(o), "orderSourceName"));
+        // any other order keeps the old label, even with an orderMode
+        JsonObject other = order("OT-P");
+        other.addProperty("orderSourceDetail", "{\"orderMode\":\"DELIVERY\"}");
+        assertEquals("Online Pickup", s(b.kot(other, null, false), "orderTypeGroup"));
+        other.addProperty("orderSourceName", "DOORDASH");
+        assertEquals("other orders keep their source name", "DOORDASH", s(b.kot(other, null, false), "orderSourceName"));
+    }
+
+    @Test
+    public void urbanPiperKotHeaderRendersOrderTypeNotPlatform() {
+        // CRWN-836: rendered thermal KOT heads with Delivery, the platform stays on the aggregator line only
+        JsonObject o = order("OT-P");
+        o.addProperty("orderTypeGroup", "T");
+        o.addProperty("orderSourceName", "ZOMATO");
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"channel\":\"zomato\",\"orderMode\":\"DELIVERY\"}");
+        JsonObject p = new KotPayloadBuilder(restaurant(null), dates).kot(o, null, false);
+        com.magilhub.printnats.model.Receipt receipt = new com.google.gson.Gson().fromJson(p, com.magilhub.printnats.model.Receipt.class);
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        for (com.magilhub.printnats.render.KotLineDesc l : com.magilhub.printnats.render.KotLines.build(receipt, false, "", 46, 2, "title"))
+            texts.add(l.text == null ? "" : l.text.trim());
+        // Lead (30 Nov) reversed CRWN-836 for UrbanPiper KOTs: the platform heads the ticket, not Delivery / Pickup.
+        assertTrue(texts.toString(), texts.stream().anyMatch(t -> t.equalsIgnoreCase("ZOMATO")));
+        assertFalse(texts.toString(), texts.stream().anyMatch(t -> t.equalsIgnoreCase("Delivery")));
+    }
+
+    private java.util.List<String> kotTexts(JsonObject o) {
+        JsonObject p = new KotPayloadBuilder(restaurant(null), dates).kot(o, null, false);
+        com.magilhub.printnats.model.Receipt receipt = new com.google.gson.Gson().fromJson(p, com.magilhub.printnats.model.Receipt.class);
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        for (com.magilhub.printnats.render.KotLineDesc l : com.magilhub.printnats.render.KotLines.build(receipt, false, "", 46, 2, "title"))
+            texts.add(l.text == null ? "" : l.text.trim());
+        return texts;
+    }
+
+    private java.util.List<String> kotTextsWith(JsonObject o, String showStaff) {
+        Restaurant r = restaurant(null);
+        if (showStaff != null) r.raw.getAsJsonObject("uiFeatureFlags").addProperty("showStaffNameInKOT", showStaff);
+        JsonObject p = new KotPayloadBuilder(r, dates).kot(o, null, false);
+        p.addProperty("serverStaffName", "Asha");
+        com.magilhub.printnats.model.Receipt receipt = new com.google.gson.Gson().fromJson(p, com.magilhub.printnats.model.Receipt.class);
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        for (com.magilhub.printnats.render.KotLineDesc l : com.magilhub.printnats.render.KotLines.build(receipt, false, "", 46, 2, "title"))
+            texts.add(l.text == null ? "" : l.text.trim());
+        return texts;
+    }
+
+    @Test
+    public void urbanPiperKotStaffFollowsSetting() {
+        // CRWN-887: Swiggy / Zomato KOT prints the accepting staff only when "show staff name on KOT" is on
+        JsonObject up = order("OT-P");
+        up.addProperty("orderTypeGroup", "T");
+        up.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"orderMode\":\"DELIVERY\"}");
+        assertTrue(kotTextsWith(up, "true").contains("Server: Asha"));
+        assertTrue("default is on", kotTextsWith(up, null).contains("Server: Asha"));
+        assertFalse(kotTextsWith(up, "false").contains("Server: Asha"));
+        // any other order is unchanged: the server prints even with the setting off
+        assertTrue(kotTextsWith(order("OT-P"), "false").contains("Server: Asha"));
+    }
+
+    private java.util.List<String> t6Texts(JsonObject o, boolean imageMode) {
+        JsonObject p = new KotPayloadBuilder(restaurant(null), dates).kot(o, null, false);
+        p.addProperty("currentTime", "02:56 PM");
+        com.magilhub.printnats.model.Receipt receipt = new com.google.gson.Gson().fromJson(p, com.magilhub.printnats.model.Receipt.class);
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        for (com.magilhub.printnats.render.KotLineDesc l : com.magilhub.printnats.render.KotLines.build(
+                receipt, false, "", 46, 2, 1, "title", true, imageMode, 0L))
+            texts.add(l.text == null ? "" : l.text.trim());
+        return texts;
+    }
+
+    @Test
+    public void urbanPiperT6KotLayout() {
+        // Lead (30 Nov): platform at the top, no "ORDER: -", no Sent, order time | Printed on one line.
+        JsonObject up = order("OT-P");
+        up.addProperty("orderTypeGroup", "T");
+        up.addProperty("orderSourceName", "ZOMATO");
+        up.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"channel\":\"zomato\",\"orderMode\":\"DELIVERY\"}");
+        java.util.List<String> text = t6Texts(up, false);
+        assertTrue(text.toString(), text.stream().anyMatch(t -> t.equalsIgnoreCase("Zomato")));
+        assertFalse(text.toString(), text.stream().anyMatch(t -> t.startsWith("ORDER:")));
+        assertFalse(text.toString(), text.stream().anyMatch(t -> t.startsWith("Sent:")));
+        assertFalse(text.toString(), text.stream().anyMatch(t -> t.equalsIgnoreCase("Delivery")));
+        assertTrue(text.toString(), text.stream().anyMatch(t -> t.contains("Printed:") && !t.startsWith("Printed:")));
+        java.util.List<String> image = t6Texts(up, true);
+        assertTrue(image.toString(), image.stream().anyMatch(t -> t.contains(com.magilhub.printnats.render.KotLineDesc.LEFT_RIGHT + "Printed:")));
+        // An in-store ticket keeps ORDER, its own Printed and Sent lines.
+        java.util.List<String> other = t6Texts(order("OT-P"), false);
+        assertTrue(other.toString(), other.stream().anyMatch(t -> t.startsWith("ORDER:")));
+        assertTrue(other.toString(), other.stream().anyMatch(t -> t.startsWith("Printed:")));
+        assertTrue(other.toString(), other.stream().anyMatch(t -> t.startsWith("Sent:")));
+    }
+
+    @Test
+    public void scheduledKotNamesDeliveryOrPickup() {
+        // QA #67: a scheduled delivery order printed "Pickup <time>"
+        JsonObject o = order("OT-P");
+        o.addProperty("orderTypeGroup", "T");
+        o.addProperty("isScheduleOrder", true);
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"orderMode\":\"DELIVERY\"}");
+        java.util.List<String> delivery = kotTexts(o);
+        assertTrue(delivery.toString(), delivery.stream().anyMatch(t -> t.startsWith("Delivery ")));
+        assertFalse(delivery.toString(), delivery.stream().anyMatch(t -> t.startsWith("Pickup ")));
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"orderMode\":\"PICKUP\"}");
+        java.util.List<String> pickup = kotTexts(o);
+        assertTrue(pickup.toString(), pickup.stream().anyMatch(t -> t.startsWith("Pickup ")));
+    }
+
     // ---- MessageRules: PRINT_RECEIPT --------------------------------------------------------------
 
     private MessageRules rules(FakeLookup lookup, Restaurant r) {

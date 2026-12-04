@@ -61,6 +61,7 @@ public final class KotPayloadBuilder {
         if ("D".equals(group)) p.addProperty("isPaymentDone", true);
         else copyAs(order, p, "isTransactionCompleted", "isPaymentDone");
         p.addProperty("orderTypeGroup", orderTypeName(order, group, isEventOrder));
+        urbanPiperHeader(order, p);
         put(p, "orderType", group);
         p.addProperty("isOrderCancelled", isOrderCancelled);
         p.addProperty("currentFormattedDate", dates.format(now, "ddMMMhh:mma"));
@@ -69,7 +70,14 @@ public final class KotPayloadBuilder {
 
         boolean hideCustomer = "D".equals(group) && !"true".equals(r.flag("showCustomerDataInKot"));
         String sourceName = str(order, "orderSourceName");
-        if ((sourceName != null && sourceName.length() > 1) || hideCustomer) p.addProperty("phone", "");
+        // Swiggy / Zomato via UrbanPiper keep the customer number on the KOT (QA, CRWN-825), with Swiggy's PIN for its
+        // masked number; every other third-party order (KitchenHub, DoorDash ...) still prints none (MerchantApp).
+        boolean aggregatorCustomer = AggregatorPrintInfo.of(order, r.country()) != null;
+        if ((sourceName != null && sourceName.length() > 1 && !aggregatorCustomer) || hideCustomer) {
+            p.addProperty("phone", "");
+        } else if (aggregatorCustomer) {
+            p.addProperty("phone", AggregatorPrintInfo.phoneWithPin(order, str(order, "phone")));
+        }
         if (hideCustomer) p.addProperty("fullName", "");
 
         JsonObject footer = new JsonObject();
@@ -91,6 +99,7 @@ public final class KotPayloadBuilder {
         transactions(order, p);
         p.addProperty("templateNo", template);
         p.addProperty("buzzerNo", or(str(order, "buzzerNo"), ""));
+        AggregatorPrintInfo.apply(order, p, r.country()); // Zomato OTP / order id (IN only; else unchanged)
         p.addProperty("isEventOrder", String.valueOf(isEventOrder));
         return p;
     }
@@ -121,6 +130,7 @@ public final class KotPayloadBuilder {
         p.addProperty("orderTime", dates.formatOutletOrDevice(merged, newTpl ? "hh:mm:ss a" : "hh:mm a", r.timeZoneCd()));
         p.addProperty("currentFormattedDate", dates.format(now, "ddMMM hh:mma"));
         p.addProperty("orderTypeGroup", orderTypeName(order, group, isEventOrder));
+        urbanPiperHeader(order, p);
         put(p, "orderType", group);
         p.addProperty("isOrderCancelled", true);
         p.addProperty("pickUpTime", dates.pickUpTime(str(order, "etaTime")));
@@ -141,6 +151,7 @@ public final class KotPayloadBuilder {
         transactions(order, p);
         p.addProperty("templateNo", template);
         p.addProperty("buzzerNo", or(str(order, "buzzerNo"), ""));
+        AggregatorPrintInfo.apply(order, p, r.country()); // Zomato OTP / order id (IN only; else unchanged)
         return p;
     }
 
@@ -209,12 +220,48 @@ public final class KotPayloadBuilder {
     }
 
     private String orderTypeName(JsonObject order, String group, boolean isEventOrder) {
+        String urbanPiper = OrderTypeNames.urbanPiper(order);
+        if (urbanPiper != null) return urbanPiper;
         String source = str(order, "orderSource");
         if (source != null && !source.isEmpty() && group != null && !group.isEmpty()) {
             return OrderTypeNames.printerV1(group, source, Json.truthy(order, "isKioskOrder"),
                     Json.truthy(order, "isQSROrder"), isEventOrder, Json.truthy(order, "isVoiceOrder"));
         }
         return group != null && !group.isEmpty() ? OrderTypeNames.printer(group) : "-";
+    }
+
+    /**
+     * Swiggy / Zomato (UrbanPiper) KOTs head with the order type (Delivery / Pickup), not the platform: every KOT template
+     * prints orderSourceName in place of orderTypeGroup when it is set (CRWN-836). Empty, not removed: the footer's
+     * payment block keys on orderSourceName == null and must stay as it was. The platform still prints on the
+     * aggregator Order ID / OTP line.
+     */
+    private static void urbanPiperHeader(JsonObject order, JsonObject p) {
+        if (OrderTypeNames.urbanPiper(order) == null) return;
+        String platform = urbanPiperPlatform(order);
+        if (!platform.isEmpty()) p.addProperty("urbanPiperPlatform", platform);
+        p.addProperty("orderSourceName", "");
+        // CRWN-887: the staff line on a Swiggy / Zomato KOT follows the outlet's "show staff name on KOT" setting
+        p.addProperty("urbanPiperOrder", true);
+    }
+
+    /** "Zomato" / "Swiggy": the order's source name, else its source detail's channel; "" when neither. */
+    static String urbanPiperPlatform(JsonObject order) {
+        String name = str(order, "orderSourceName");
+        if (name == null || name.trim().isEmpty()) {
+            try {
+                com.google.gson.JsonElement raw = order.get("orderSourceDetail");
+                com.google.gson.JsonObject d = raw == null || raw.isJsonNull() ? null
+                        : raw.isJsonObject() ? raw.getAsJsonObject()
+                        : com.google.gson.JsonParser.parseString(raw.getAsString()).getAsJsonObject();
+                name = d == null ? null : str(d, "channel");
+            } catch (RuntimeException e) {
+                name = null;
+            }
+        }
+        if (name == null || name.trim().isEmpty()) return "";
+        String t = name.trim().toLowerCase(java.util.Locale.ROOT);
+        return Character.toUpperCase(t.charAt(0)) + t.substring(1);
     }
 
     /** JSON.parse(orderSourceDetail)?.isEventOrder?.toString() == "true" (unparseable → false instead of a crash). */

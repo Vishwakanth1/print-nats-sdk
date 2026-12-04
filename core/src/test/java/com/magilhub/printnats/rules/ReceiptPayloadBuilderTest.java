@@ -191,6 +191,54 @@ public class ReceiptPayloadBuilderTest {
         assertFalse(builder.build(paidOrder(), restaurant(), new FakeServices()).payload.has("customerGstNo"));
     }
 
+    // ---- 0a'. Zomato (via UrbanPiper) OTP / order id ------------------------------------------------
+
+    private static JsonObject zomatoOrder(boolean detailAsString, String channel) {
+        JsonObject o = paidOrder();
+        JsonObject d = j("{'serviceProvider':'UrbanPiper','channel':'" + channel + "','riderOtp':'9999',"
+                + "'orderOtp':' 4821 ','channelOrderId':'7012345678'}");
+        if (detailAsString) o.addProperty("orderSourceDetail", d.toString());
+        else o.add("orderSourceDetail", d);
+        return o;
+    }
+
+    /**
+     * An Indian outlet's Zomato-via-UrbanPiper order carries aggregatorName / aggregatorOtp / aggregatorOrderId
+     * (printed as "Zomato OTP: ..." / "Zomato Order ID: ..." after the customer GST line); Swiggy gets the order id
+     * only (no OTP). A US outlet or another channel emits none of the keys, and an app-provided value is kept.
+     */
+    @Test
+    public void zomatoAggregatorFields() {
+        Restaurant in = new Restaurant(restaurantJson("IN"));
+        for (boolean asString : new boolean[]{true, false}) {
+            JsonObject p = builder.build(zomatoOrder(asString, "zomato"), in, new FakeServices()).payload;
+            assertEquals("Zomato", s(p, "aggregatorName"));
+            assertEquals("4821", s(p, "aggregatorOtp"));
+            assertEquals("7012345678", s(p, "aggregatorOrderId"));
+        }
+        JsonObject sw = builder.build(zomatoOrder(true, "SWIGGY"), in, new FakeServices()).payload;
+        assertEquals("Swiggy", s(sw, "aggregatorName"));
+        assertEquals("4821", s(sw, "aggregatorOtp"));
+        assertEquals("7012345678", s(sw, "aggregatorOrderId"));
+        for (JsonObject p : new JsonObject[]{
+                builder.build(zomatoOrder(true, "ZOMATO"), restaurant(), new FakeServices()).payload,
+                builder.build(zomatoOrder(true, "SWIGGY"), restaurant(), new FakeServices()).payload,
+                builder.build(zomatoOrder(true, "MAGICPIN"), in, new FakeServices()).payload}) {
+            assertFalse(p.has("aggregatorName"));
+            assertFalse(p.has("aggregatorOtp"));
+            assertFalse(p.has("aggregatorOrderId"));
+        }
+        // A US outlet's payload is key-for-key what it was without the source detail.
+        assertEquals(builder.build(paidOrder(), restaurant(), new FakeServices()).payload.keySet(),
+                builder.build(zomatoOrder(false, "ZOMATO"), restaurant(), new FakeServices()).payload.keySet());
+
+        JsonObject appSet = zomatoOrder(true, "ZOMATO");
+        appSet.addProperty("aggregatorOrderId", "APP-1");
+        JsonObject p = builder.build(appSet, in, new FakeServices()).payload;
+        assertEquals("APP-1", s(p, "aggregatorOrderId"));
+        assertFalse(p.has("aggregatorOtp"));
+    }
+
     // ---- 0b. Ref No of a renumbered offline order --------------------------------------------------
 
     /**
@@ -373,6 +421,25 @@ public class ReceiptPayloadBuilderTest {
         JsonObject rj = restaurantJson("IN");
         List<String> t = titles(builder.build(o, new Restaurant(rj), new FakeServices()).payload);
         assertEquals(Arrays.asList("Item Total=100.00", "CGST @2.5%=5.00", "SGST @2.5%=5.00", "Grand Total=110.00"), t);
+    }
+
+    @Test
+    public void indiaUrbanPiperOrderPrintsItsOwnTaxLines() {
+        JsonObject o = paidOrder();
+        o.add("totals", j("{'a':[{'code':'1.0','title':'Item Total','value':'22.99'},"
+                + "{'code':'2.0','title':'Tax','value':'1.83'},{'code':'5.0','title':'Grand Total','value':'57.32'}]}")
+                .getAsJsonArray("a"));
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"channel\":\"ZOMATO\",\"taxBreakup\":["
+                + "{\"rate\":2.5,\"title\":\"CGST\",\"value\":0.57},{\"rate\":2.5,\"title\":\"SGST\",\"value\":0.57},"
+                + "{\"rate\":3,\"title\":\"BM tax\",\"value\":0.69}]}");
+        List<String> t = titles(builder.build(o, new Restaurant(restaurantJson("IN")), new FakeServices()).payload);
+        assertEquals(Arrays.asList("Item Total=22.99", "CGST @2.5%=0.57", "SGST @2.5%=0.57", "BM tax @3%=0.69",
+                "Grand Total=57.32"), t);
+
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"channel\":\"ZOMATO\",\"taxBreakup\":["
+                + "{\"rate\":2.5,\"title\":\"CGST\",\"value\":0.57}]}");
+        List<String> split = titles(builder.build(o, new Restaurant(restaurantJson("IN")), new FakeServices()).payload);
+        assertEquals("lines that don't add up to the Tax row → the usual split", "CGST @2.5%=0.92", split.get(1));
     }
 
     @Test
@@ -624,6 +691,44 @@ public class ReceiptPayloadBuilderTest {
             assertFalse(o.toString(), svc.calls.contains("payQr ORD-1"));
         }
         assertEquals("SALE", s(builder.build(sale, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
+    }
+
+    @Test
+    public void urbanPiperReceiptPrintsThePlatform() {
+        // Lead (30 Nov): the platform heads an UrbanPiper receipt like the KOT (was Delivery / Pickup, CRWN-860)
+        JsonObject o = unpaidOrder();
+        o.remove("orderSourceName");
+        o.addProperty("orderTypeGroup", "T");
+        o.add("orderSourceDetail", j("{'serviceProvider':'URBANPIPER','channel':'swiggy','orderMode':'PICKUP'}"));
+        assertEquals("Swiggy", s(builder.build(o, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
+        o.addProperty("orderSourceName", "ZOMATO");
+        assertEquals("Zomato", s(builder.build(o, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
+        // no platform known: Delivery / Pickup as before
+        o.remove("orderSourceName");
+        o.addProperty("orderSourceDetail", "{\"serviceProvider\":\"URBANPIPER\",\"orderMode\":\"DELIVERY\"}");
+        assertEquals("Delivery", s(builder.build(o, restaurant(), new FakeServices()).payload, "orderTypeGroup"));
+    }
+
+    @Test
+    public void receiptCarriesTheStaffNameSetting() {
+        // CRWN-887: the renderer prints "Server: <staff>" only when showStaffNameInReceipt is "true"; it was never sent.
+        JsonObject o = unpaidOrder();
+        assertEquals("false", s(builder.build(o, restaurant(), new FakeServices()).payload, "showStaffNameInReceipt"));
+        assertEquals("true", s(builder.build(o, restaurant("{'showStaffNameInReceipt':true}"), new FakeServices()).payload,
+                "showStaffNameInReceipt"));
+        assertTrue(builder.build(o, restaurant("{'showStaffNameInReceipt':'true'}"), new FakeServices()).json()
+                .contains("\"showStaffNameInReceipt\":\"true\""));
+    }
+
+    @Test
+    public void urbanPiperReceiptHasNoReviewQr() {
+        // Lead (30 Nov): the review QR is for direct orders only, not Swiggy / Zomato.
+        JsonObject o = unpaidOrder();
+        assertEquals("https://r.test/?a=1&b=2", s(builder.build(o, restaurant(), new FakeServices()).payload, "reviewQRLink"));
+        o.add("orderSourceDetail", j("{'serviceProvider':'URBANPIPER','channel':'zomato','orderMode':'DELIVERY'}"));
+        JsonObject p = builder.build(o, restaurant(), new FakeServices()).payload;
+        assertEquals("", s(p, "reviewQRLink"));
+        assertEquals("", s(p, "reviewMessage"));
     }
 
     // ---- 8. refunded fee block --------------------------------------------------------------------

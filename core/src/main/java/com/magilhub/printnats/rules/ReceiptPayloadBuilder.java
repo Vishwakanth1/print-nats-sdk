@@ -223,6 +223,10 @@ public final class ReceiptPayloadBuilder {
         if (truthy(offlineOrderNo) && jsLength(offlineOrderNo) > 0) {
             u.add("offlineOrderNo", offlineOrderNo.deepCopy());
         }
+        // Zomato (via UrbanPiper) rider OTP + channel order id for Indian outlets ("Zomato OTP: ..." /
+        // "Zomato Order ID: ..." after the customer GST line). Added only for those orders (and only when the app
+        // did not already set them), so every other payload stays key-for-key identical.
+        AggregatorPrintInfo.apply(order, u, restaurant.country());
         u.addProperty("paymentType", "IN".equals(restaurant.country()) ? paymentType.toString() : "");
         u.add("items", updatedItems);
         JsonArray totalsArr = new JsonArray();
@@ -281,8 +285,15 @@ public final class ReceiptPayloadBuilder {
         u.addProperty("showKotNumber", restaurant.flag("showKotNumber", "false"));
         u.addProperty("showReceiptNo", restaurant.flag("showReceiptNo", "true"));
         u.addProperty("showRestaurantName", restaurant.flag("showRestaurantName", "true"));
-        u.add("reviewMessage", Js.or(get(flags, "reviewMessage"), new JsonPrimitive("")).deepCopy());
-        u.add("reviewQRLink", Js.or(get(flags, "reviewQRLink"), new JsonPrimitive("")).deepCopy());
+        // "Server: <staff>" on the receipt (CRWN-887): the renderer draws it only when this is "true". MerchantApp
+        // default 'false' (useNetworkPrintService). It was never sent on this path, so the line never printed.
+        u.addProperty("showStaffNameInReceipt", restaurant.flag("showStaffNameInReceipt", "false"));
+        // Review QR is for direct orders only (lead, 30 Nov): none on a Swiggy / Zomato (UrbanPiper) receipt.
+        boolean thirdParty = OrderTypeNames.urbanPiper(order) != null;
+        u.add("reviewMessage", thirdParty ? new JsonPrimitive("")
+                : Js.or(get(flags, "reviewMessage"), new JsonPrimitive("")).deepCopy());
+        u.add("reviewQRLink", thirdParty ? new JsonPrimitive("")
+                : Js.or(get(flags, "reviewQRLink"), new JsonPrimitive("")).deepCopy());
         u.addProperty("payQrLink", payQrLink);
         JsonElement cards = get(rd, "cards");
         u.add("cards", !payQrLink.isEmpty() ? Js.or(cards, new JsonArray()).deepCopy() : new JsonArray());
@@ -429,7 +440,18 @@ public final class ReceiptPayloadBuilder {
         }
         JsonElement rate = get(get(rd, "defaultTax"), "rate"); // restaurantTax = currentRestaurantDetail.defaultTax
         if (Double.isNaN(itemTax) || itemTax <= 0) itemTax = indiaTaxRowValue(totals); // no itemTax: split the Tax row
-        if (itemTax > 0) {
+        List<JsonObject> orderTaxLines = AggregatorPrintInfo.taxLines(order);
+        double linesTotal = 0;
+        for (JsonObject l : orderTaxLines) linesTotal += l.get("value").getAsDouble();
+        if (itemTax > 0 && !orderTaxLines.isEmpty() && Math.abs(linesTotal - itemTax) < 0.01) {
+            // Swiggy / Zomato orders: the order's own tax lines (CGST 2.5%, SGST 2.5%, BM tax 3%, ...).
+            for (int i = 0; i < orderTaxLines.size(); i++) {
+                JsonObject l = orderTaxLines.get(i);
+                String title = l.get("title").getAsString();
+                if (l.has("rate")) title += " @" + Js.numberToString(l.get("rate").getAsDouble()) + "%";
+                out.add(totalRow("5", title, Js.toFixed(l.get("value").getAsDouble(), 2), "5", "tax-" + i));
+            }
+        } else if (itemTax > 0) {
             // Without a configured rate the rows print as plain CGST / SGST.
             String suffix = truthy(rate) ? " @" + Js.numberToString(Js.toNumber(rate) / 2) + "%" : "";
             String value = Js.toFixed(itemTax / 2, 2);
@@ -601,6 +623,12 @@ public final class ReceiptPayloadBuilder {
 
     private static String orderTypeName(JsonObject order, String group) {
         if (truthy(get(order, "isSalesOrder"))) return "SALE";
+        String urbanPiper = OrderTypeNames.urbanPiper(order);
+        if (urbanPiper != null) {
+            // Lead (30 Nov): the platform heads an UrbanPiper receipt like the KOT; Delivery / Pickup when unknown.
+            String platform = KotPayloadBuilder.urbanPiperPlatform(order);
+            return platform.isEmpty() ? urbanPiper : platform;
+        }
         boolean hasGroup = group != null && !group.isEmpty();
         if (truthy(get(order, "orderSource")) && hasGroup) {
             // NOTE: the receipt passes orderDetails.isEventOrder (a field), unlike the KOT which parses orderSourceDetail

@@ -30,6 +30,11 @@ public class ReceiptPojo {
     private String phone;
     /** The order's customer GST number -- printed as "Customer GST No: ..." right after the customer data. */
     private String customerGstNo;
+    /** Aggregator label prefix (e.g. "Zomato") and the Zomato-via-UrbanPiper rider OTP / channel order id, printed
+     *  as "Zomato OTP: ..." / "Zomato Order ID: ..." after the customer GST line. Absent for every other order. */
+    private String aggregatorName;
+    private String aggregatorOtp;
+    private String aggregatorOrderId;
     /** The placeholder order number (`00013A`) a POS order was first printed with, before the outlet's master gave it
      *  the shared number (maghilOrder offline order-number sequencing). Printed as "Ref No #00013A" under the order
      *  number; absent for every other order. */
@@ -70,6 +75,8 @@ public class ReceiptPojo {
 
     private String showKotNumber;
     private String showReceiptNo;
+    /** uiFeatureFlags.showStaffNameInReceipt ("true" / "false"), sent by the app with the receipt. */
+    private String showStaffNameInReceipt;
     private String showRestaurantName;
 
     private boolean isSalesOrder;
@@ -262,6 +269,9 @@ public class ReceiptPojo {
     public String getFullName() { return fullName; }
     public String getPhone() { return phone; }
     public String getCustomerGstNo() { return customerGstNo; }
+    public String getAggregatorName() { return aggregatorName; }
+    public String getAggregatorOtp() { return aggregatorOtp; }
+    public String getAggregatorOrderId() { return aggregatorOrderId; }
     public String getOfflineOrderNo() { return offlineOrderNo; }
     public String getComment() { return comment; }
     public String getOrderSourceName() { return orderSourceName; }
@@ -306,6 +316,8 @@ public class ReceiptPojo {
     public String getShowKotNumber() {
         return showKotNumber;
     }
+
+    public String getShowStaffNameInReceipt() { return showStaffNameInReceipt; }
 
     public String getShowReceiptNo() {
         return showReceiptNo;

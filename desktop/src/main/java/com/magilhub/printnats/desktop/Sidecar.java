@@ -19,21 +19,28 @@ public final class Sidecar {
         int port = 0;
         String token = null;
         File dataDir = defaultDataDir();
+        boolean exitWithParent = false;
         for (int i = 0; i + 1 < args.length; i += 2) {
             if ("--port".equals(args[i])) port = Integer.parseInt(args[i + 1]);
             else if ("--token".equals(args[i])) token = args[i + 1];
             else if ("--data-dir".equals(args[i])) dataDir = new File(args[i + 1]);
             else if ("--nats-server".equals(args[i])) com.magilhub.printnats.desktop.lan.DesktopLanServer.setBinary(args[i + 1]);
+            else if ("--exit-with-parent".equals(args[i])) exitWithParent = "true".equals(args[i + 1]);
         }
+        if (exitWithParent) watchParent();
         if (token == null || token.isEmpty()) token = randomToken();
 
         final DesktopHost host = new DesktopHost(dataDir);
         final LocalServer server = new LocalServer(host, port, token);
         server.start();
-        host.startSaved();
+        // READY as soon as the local HTTP server listens; the saved config (queue recovery, LAN nats-server, NATS
+        // clients) starts in the background — requests that need it wait for it (DesktopHost.awaitStartup). Before,
+        // READY came only after all of that and a slow start made the shell give up ("did not report READY").
+        host.startSavedAsync();
         FileStores.atomicWrite(new File(dataDir, "endpoint.json"),
                 "{\"port\":" + server.port() + ",\"token\":\"" + token + "\"}");
-        host.log().append("nats_", "Sidecar READY port=" + server.port() + " dataDir=" + dataDir);
+        host.log().append("nats_", "Sidecar READY port=" + server.port() + " dataDir=" + dataDir
+                + " pid=" + pid());
         System.out.println("READY port=" + server.port());
         System.out.flush();
 
@@ -42,6 +49,38 @@ public final class Sidecar {
             host.stop();
         }, "sidecar-shutdown"));
         Thread.currentThread().join(); // run until killed
+    }
+
+    /**
+     * {@code --exit-with-parent true} (Electron): the shell keeps our stdin open; when the shell dies — killed in Task
+     * Manager, crashed, Windows restarted — stdin hits EOF and we exit, which runs the shutdown hook and stops the LAN
+     * nats-server too. Without this they kept running orphaned, holding the data dir and port 4222, and the next app
+     * start never saw READY. Not used in Windows-service mode (no stdin there).
+     */
+    private static void watchParent() {
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    byte[] buf = new byte[256];
+                    while (System.in.read(buf) >= 0) {
+                        // the shell never writes; just wait for EOF
+                    }
+                } catch (Exception ignored) {
+                    // pipe broken — same as EOF
+                }
+                System.exit(0);
+            }
+        }, "sidecar-parent-watch");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** This JVM's process id (Java 8 compatible), or "?" — logged so a stray sidecar can be matched to its log. */
+    static String pid() {
+        String name = java.lang.management.ManagementFactory.getRuntimeMXBean().getName();
+        int at = name.indexOf('@');
+        return at > 0 ? name.substring(0, at) : "?";
     }
 
     static File defaultDataDir() {

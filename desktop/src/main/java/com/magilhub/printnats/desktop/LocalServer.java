@@ -1,6 +1,7 @@
 package com.magilhub.printnats.desktop;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -308,6 +309,33 @@ public final class LocalServer {
         return true;
     }
 
+    private boolean onEventMessage(com.magilhub.printnats.nats.DurableMessage m) {
+        if (streams.isEmpty()) return false;
+        JsonObject p = new JsonObject();
+        p.addProperty("token", m.token);
+        p.addProperty("durable", m.durable);
+        p.addProperty("subject", m.subject);
+        p.addProperty("data", new String(m.data, StandardCharsets.UTF_8));
+        if (m.msgId != null) p.addProperty("messageId", m.msgId);
+        p.addProperty("streamSeq", m.streamSeq);
+        p.addProperty("deliveredCount", m.deliveredCount);
+        broadcast("event", p);
+        return true;
+    }
+
+    private static com.magilhub.printnats.nats.DurableOptions eventOptions(JsonObject o) {
+        com.magilhub.printnats.nats.DurableOptions d =
+                com.magilhub.printnats.nats.DurableOptions.deliverNew("new".equals(str(o, "deliverPolicy")));
+        if (o.has("maxDeliver") && !o.get("maxDeliver").isJsonNull()) d.maxDeliver = o.get("maxDeliver").getAsInt();
+        if (o.has("ackWaitMs") && !o.get("ackWaitMs").isJsonNull()) d.ackWaitMs = o.get("ackWaitMs").getAsLong();
+        if (o.has("backoffMs") && o.get("backoffMs").isJsonArray()) {
+            JsonArray a = o.getAsJsonArray("backoffMs");
+            d.backoffMs = new long[a.size()];
+            for (int i = 0; i < a.size(); i++) d.backoffMs[i] = a.get(i).getAsLong();
+        }
+        return d;
+    }
+
     private static JsonObject consumerJson(com.magilhub.printnats.nats.ConsumerStats st) {
         JsonObject o = new JsonObject();
         o.addProperty("durable", st.durable);
@@ -413,7 +441,7 @@ public final class LocalServer {
                 JsonObject o = json.getAsJsonObject();
                 List<String> subjects = new java.util.ArrayList<>();
                 for (JsonElement e : o.getAsJsonArray("subjects")) subjects.add(e.getAsString());
-                host.sdk().ensureStream(str(o, "name"), subjects, o.get("maxAgeMs").getAsLong());
+                host.ensureStream(str(o, "name"), subjects, o.get("maxAgeMs").getAsLong());
                 return true;
             }
             case "durable/publish": {
@@ -423,12 +451,33 @@ public final class LocalServer {
             }
             case "durable/start": {
                 JsonObject o = json.getAsJsonObject();
-                host.sdk().startDurable(str(o, "stream"), str(o, "durable"), str(o, "filterSubject"),
+                // Through the host: it re-registers the durable on every rebuilt SDK instance (configure).
+                host.startDurable(str(o, "stream"), str(o, "durable"), str(o, "filterSubject"),
                         "new".equals(str(o, "deliverPolicy")), this::onDurableMessage);
                 return true;
             }
+            case "event-durable/start": {
+                JsonObject o = json.getAsJsonObject();
+                host.startEventDurable(str(o, "durable"), str(o, "filterSubject"), eventOptions(o), this::onEventMessage);
+                return true;
+            }
+            case "event-durable/stop":
+                host.stopEventDurable(str(json.getAsJsonObject(), "durable"));
+                return true;
+            case "event-durable/ack":
+                return host.isRunning() && host.sdk().ackEvent(str(json.getAsJsonObject(), "token"));
+            case "event-durable/nak": {
+                JsonObject o = json.getAsJsonObject();
+                long delay = o.has("delayMs") ? o.get("delayMs").getAsLong() : 0L;
+                return host.isRunning() && host.sdk().nakEvent(str(o, "token"), delay);
+            }
+            case "event-durable/connected":
+                return host.isRunning() && host.sdk().eventsConnected();
+            case "event-durable/device-status":
+                return host.isRunning() && host.sdk().publishDeviceStatus(
+                        str(json.getAsJsonObject(), "json").getBytes(StandardCharsets.UTF_8));
             case "durable/stop":
-                host.sdk().stopDurable(str(json.getAsJsonObject(), "durable"));
+                host.stopDurable(str(json.getAsJsonObject(), "durable"));
                 return true;
             case "durable/ack":
                 return host.isRunning() && host.sdk().ackDurable(str(json.getAsJsonObject(), "token"));
@@ -451,7 +500,7 @@ public final class LocalServer {
             }
             case "durable/delete": {
                 JsonObject o = json.getAsJsonObject();
-                return host.sdk().deleteConsumer(str(o, "stream"), str(o, "durable"));
+                return host.deleteConsumer(str(o, "stream"), str(o, "durable"));
             }
             // ---- LAN mode (desktop master runs the shop's local nats-server) ----
             case "lan/token": {
@@ -523,10 +572,10 @@ public final class LocalServer {
                 return host.sdk().publishApp(str(json, "subject"),
                         String.valueOf(str(json, "data")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             case "app/subscribe":
-                host.sdk().subscribeApp(str(json, "subject"));
+                host.subscribeApp(str(json, "subject"));
                 return true;
             case "app/unsubscribe":
-                host.sdk().unsubscribeApp(str(json, "subject"));
+                host.unsubscribeApp(str(json, "subject"));
                 return true;
             case "messages/submit":
                 return host.sdk().submitMessage(str(json, "messageType"), str(json, "messageData"), str(json, "messageId"));

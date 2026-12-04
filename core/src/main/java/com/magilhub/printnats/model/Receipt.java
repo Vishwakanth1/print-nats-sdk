@@ -113,6 +113,22 @@ public class Receipt {
     @Expose
     private String customerGstNo;
 
+    /** Aggregator label prefix for the OTP / order id lines (e.g. "Zomato"); "Zomato" when blank. */
+    @SerializedName("aggregatorName")
+    @Expose
+    private String aggregatorName;
+
+    /** Aggregator (Zomato via UrbanPiper, Indian outlets) rider OTP -- printed as "Zomato OTP: ..." after the
+     *  customer GST line on the receipt and near the buzzer number on the KOT. Absent for every other order. */
+    @SerializedName("aggregatorOtp")
+    @Expose
+    private String aggregatorOtp;
+
+    /** Aggregator channel order id -- printed as "Zomato Order ID: ..." next to the OTP. Absent for other orders. */
+    @SerializedName("aggregatorOrderId")
+    @Expose
+    private String aggregatorOrderId;
+
     /** The placeholder order number (`00013A`) a POS order was first printed with, before the outlet's master gave it
      *  the shared number (maghilOrder offline order-number sequencing). Printed as "Ref No #00013A" under the order
      *  number; absent for every other order. */
@@ -484,6 +500,20 @@ public class Receipt {
     @Expose
     private String showStaffNameInKOT;
 
+    /** Set by KotPayloadBuilder on Swiggy / Zomato (UrbanPiper) KOTs. */
+    @SerializedName("urbanPiperOrder")
+    @Expose
+    private Boolean urbanPiperOrder;
+
+    public boolean isUrbanPiperOrder() { return Boolean.TRUE.equals(urbanPiperOrder); }
+
+    /** Set by KotPayloadBuilder on UrbanPiper KOTs: the platform, title-cased ("Zomato" / "Swiggy"). */
+    @SerializedName("urbanPiperPlatform")
+    @Expose
+    private String urbanPiperPlatform;
+
+    public String getUrbanPiperPlatform() { return urbanPiperPlatform; }
+
     @SerializedName("kotFontStyle")
     @Expose
     private String kotFontStyle;
@@ -842,6 +872,47 @@ public class Receipt {
         this.customerGstNo = customerGstNo;
     }
 
+    public String getAggregatorName() {
+        return aggregatorName;
+    }
+
+    public void setAggregatorName(String aggregatorName) {
+        this.aggregatorName = aggregatorName;
+    }
+
+    public String getAggregatorOtp() {
+        return aggregatorOtp;
+    }
+
+    public void setAggregatorOtp(String aggregatorOtp) {
+        this.aggregatorOtp = aggregatorOtp;
+    }
+
+    public String getAggregatorOrderId() {
+        return aggregatorOrderId;
+    }
+
+    public void setAggregatorOrderId(String aggregatorOrderId) {
+        this.aggregatorOrderId = aggregatorOrderId;
+    }
+
+    /** "Zomato OTP: 1234", or null when there is no aggregator OTP. */
+    public String aggregatorOtpLine() {
+        return aggregatorLine(aggregatorName, aggregatorOtp, "OTP");
+    }
+
+    /** "Zomato Order ID: 5678", or null when there is no aggregator order id. */
+    public String aggregatorOrderIdLine() {
+        return aggregatorLine(aggregatorName, aggregatorOrderId, "Order ID");
+    }
+
+    /** "<name> <what>: <value>" ("Zomato" when the name is blank), or null when the value is blank. */
+    public static String aggregatorLine(String name, String value, String what) {
+        if (value == null || value.trim().isEmpty()) return null;
+        String n = name == null || name.trim().isEmpty() ? "Zomato" : name.trim();
+        return n + " " + what + ": " + value.trim();
+    }
+
     public String getOfflineOrderNo() {
         return offlineOrderNo;
     }
@@ -1086,6 +1157,17 @@ public class Receipt {
 
     public void setOrderTotal(Double orderTotal) {
         this.orderTotal = orderTotal;
+    }
+
+    /**
+     * Word printed before a scheduled order's time on the KOT: "Delivery" for a delivery order, "Pickup" otherwise.
+     * The templates printed "Pickup" for every order (QA #67: a scheduled delivery order read "Pickup").
+     */
+    public String scheduledTimeLabel() {
+        String group = getOrderTypeGroup() == null ? "" : getOrderTypeGroup().toLowerCase();
+        Object type = getOrderType();
+        boolean delivery = (type != null && "S".equalsIgnoreCase(type.toString())) || group.contains("delivery");
+        return delivery ? "Delivery" : "Pickup";
     }
 
     public String getOrderTypeGroup() {

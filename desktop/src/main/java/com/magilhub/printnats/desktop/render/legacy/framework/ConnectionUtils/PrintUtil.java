@@ -140,6 +140,36 @@ public class PrintUtil {
     }
 
 
+    /**
+     * ESC/POS: the aggregator (Zomato / Swiggy) order id as a centred QR (generateQr, printed like the
+     * pay / review QR), then back to {@code restoreAlign}. Nothing when the order id is blank.
+     */
+    private static void printAggregatorOrderIdQr(EscPosPrinterCommands printerCommands, String orderId, byte[] restoreAlign) {
+        if (orderId == null || orderId.trim().isEmpty()) return;
+        Bitmap qr = generateQr(orderId.trim());
+        if (qr == null) return;
+        printerCommands.setAlign(EscPosPrinterCommands.TEXT_ALIGN_CENTER);
+        printerCommands.printImage(EscPosPrinterCommands.bitmapToBytes(qr));
+        if (restoreAlign != null) printerCommands.setAlign(restoreAlign);
+    }
+
+    /**
+     * Image receipt: the aggregator (Zomato / Swiggy) order id as a QR centred at 40% of the paper width (the
+     * pay / review QR size). Returns the new currentY (unchanged when the order id is blank).
+     */
+    private static int drawAggregatorOrderIdQr(Canvas canvas, Paint paint, String orderId, int width, int currentY, int gap) {
+        if (orderId == null || orderId.trim().isEmpty()) return currentY;
+        Bitmap qr = generateQr(orderId.trim());
+        if (qr == null) return currentY;
+        int qrSize = (int) (width * 0.4f);
+        Bitmap scaledQr = Bitmap.createScaledBitmap(qr, qrSize, qrSize, true);
+        canvas.drawBitmap(scaledQr, (width - qrSize) / 2, currentY + gap / 2, paint);
+        if (scaledQr != null && !scaledQr.isRecycled()) {
+            scaledQr.recycle();
+        }
+        return currentY + qrSize + gap;
+    }
+
     private static Bitmap generateQr(String link) {
         Bitmap bmp = null;
         try {
@@ -1213,6 +1243,14 @@ public class PrintUtil {
             // Customer GST number for the order, immediately after the customer data (user spec 2026-10-30).
             if(receipt.getCustomerGstNo()!=null && !receipt.getCustomerGstNo().isEmpty()){
                 printerCommands.printText("Customer GST No: " + receipt.getCustomerGstNo() + "\n", fontStyle);
+            }
+            // Zomato (via UrbanPiper) rider OTP + channel order id, each only when present (independent of GST).
+            if(receipt.aggregatorOtpLine()!=null){
+                printerCommands.printText(receipt.aggregatorOtpLine() + "\n", fontStyle);
+            }
+            if(receipt.aggregatorOrderIdLine()!=null){
+                printerCommands.printText(receipt.aggregatorOrderIdLine() + "\n", fontStyle);
+                printAggregatorOrderIdQr(printerCommands, receipt.getAggregatorOrderId(), EscPosPrinterCommands.TEXT_ALIGN_LEFT);
             }
             if(receipt.getPaymentType()!=null &&!receipt.getPaymentType().isEmpty()){
                 printerCommands.printText( receipt.getPaymentType()+ "\n", fontStyle);
@@ -2734,6 +2772,15 @@ public class PrintUtil {
 
                 //printerCommands.setAlign(EscPosPrinterCommands.TEXT_ALIGN_CENTER);
                 printerCommands.printText("\n"+orderNo+"\n", EscPosPrinterCommands.TEXT_SIZE_DOUBLE_WIDTH);
+                // Zomato (via UrbanPiper) rider OTP + channel order id, under the order / buzzer number.
+                if (receipt.aggregatorOtpLine() != null) {
+                    printerCommands.printText("  " + receipt.aggregatorOtpLine() + "\n", EscPosPrinterCommands.TEXT_SIZE_DOUBLE_WIDTH);
+                }
+                if (receipt.aggregatorOrderIdLine() != null) {
+                    printerCommands.printText("  " + receipt.aggregatorOrderIdLine() + "\n", EscPosPrinterCommands.TEXT_SIZE_DOUBLE_WIDTH);
+                    // The ticket header is centre-aligned here; generateQr is 300 px, inside 58mm's 384 dots.
+                    printAggregatorOrderIdQr(printerCommands, receipt.getAggregatorOrderId(), EscPosPrinterCommands.TEXT_ALIGN_CENTER);
+                }
                 if (receipt.getKotNo() != null && !receipt.getKotNo().toString().isEmpty() && receipt.getShowKotNumber() != null && !receipt.getShowKotNumber().toString().isEmpty() && receipt.getShowKotNumber().equalsIgnoreCase("true")) {
                     String tableNameString = "KOT #" + receipt.getKotNo()+"\n";
                     printerCommands.printText("\n", EscPosPrinterCommands.TEXT_SIZE_DOUBLE_WIDTH);
@@ -3020,6 +3067,9 @@ public class PrintUtil {
         public static final int SIZE_BIG = 7;
         public static final int SIZE_MAX = 12;
 
+        /** Not a text line: a centred QR of {@link #text} (the Zomato / Swiggy order id). */
+        public static final int QR = 201;
+
         public final String text;
         public final int size;
         public final boolean center;
@@ -3187,6 +3237,14 @@ public class PrintUtil {
         if (receipt.getBuzzerNo() != null && !receipt.getBuzzerNo().trim().isEmpty()) {
             L.add(new KotLineDesc("  Buzzer #: " + receipt.getBuzzerNo(), itemSize, true, true));
         }
+        // Zomato (via UrbanPiper) rider OTP + channel order id, styled like the buzzer line.
+        if (receipt.aggregatorOtpLine() != null) {
+            L.add(new KotLineDesc("  " + receipt.aggregatorOtpLine(), itemSize, true, true));
+        }
+        if (receipt.aggregatorOrderIdLine() != null) {
+            L.add(new KotLineDesc("  " + receipt.aggregatorOrderIdLine(), itemSize, true, true));
+            L.add(new KotLineDesc(receipt.getAggregatorOrderId().trim(), KotLineDesc.QR, true, false));
+        }
         L.add(new KotLineDesc(equalLine, false, true, false));
         return L;
     }
@@ -3263,6 +3321,10 @@ public class PrintUtil {
             // layout in buildKotLines and both the print and the snap update together.
             List<KotLineDesc> kotLines = buildKotLines(receipt, isStation, stationName, maxer, itemSize, itemTextCase, fireOnAnySortOrder);
             for (KotLineDesc d : kotLines) {
+                if (d.size == KotLineDesc.QR) { // aggregator order-id QR (generateQr, 300 px — fits 58mm)
+                    printAggregatorOrderIdQr(printerCommands, d.text, null);
+                    continue;
+                }
                 printerCommands.setAlign(d.center ? EscPosPrinterCommands.TEXT_ALIGN_CENTER : EscPosPrinterCommands.TEXT_ALIGN_LEFT);
                 t4Line(printerCommands, d.text, t4SizeBytes(d.size, BIG, NORMAL), d.red ? RED : null);
             }
@@ -3938,7 +4000,10 @@ public class PrintUtil {
                 currentY += footerSize;
             }
 
-            String orderTypeGroup = receiptJson.getOrderTypeGroup();
+            // UrbanPiper (lead, 30 Nov): the platform ("Zomato" / "Swiggy") heads the receipt like the KOT, not
+            // Delivery / Pickup. aggregatorName is only sent for Swiggy / Zomato orders.
+            String aggregator = receiptJson.getAggregatorName() != null ? receiptJson.getAggregatorName().trim() : "";
+            String orderTypeGroup = !aggregator.isEmpty() ? aggregator : receiptJson.getOrderTypeGroup();
             String orderTable = receiptJson.getTableName();
             if (orderTypeGroup != null && !orderTypeGroup.trim().isEmpty()) {
                 String oTypeGroup = orderTypeGroup;
@@ -4004,6 +4069,13 @@ public class PrintUtil {
             if (!refOrderNo.isEmpty()) {
                 paint.setTextAlign(Paint.Align.RIGHT);
                 canvas.drawText("Ref No #" + refOrderNo, rightX, currentY + headerSize, paint);
+                currentY += headerSize * lineSpacingMultiplier;
+            }
+            // "Server: <staff>" when the outlet turns uiFeatureFlags.showStaffNameInReceipt on (CRWN-887, QA round 3).
+            // The line had been commented out, so no desktop receipt ever showed the staff, whatever the setting.
+            if ("true".equalsIgnoreCase(String.valueOf(receiptJson.getShowStaffNameInReceipt())) && !staffName.trim().isEmpty()) {
+                paint.setTextAlign(Paint.Align.LEFT);
+                canvas.drawText("Server: " + staffName.trim(), leftX, currentY + headerSize, paint);
                 currentY += headerSize * lineSpacingMultiplier;
             }
             // Determine currency symbol
@@ -4882,6 +4954,16 @@ public class PrintUtil {
                 canvas.drawText("Customer GST No: " + customerGstNo, width / 2, currentY + lineFHeight, paint);
                 currentY += lineFHeight;
             }
+            // Zomato (via UrbanPiper) rider OTP + channel order id, each only when present (independent of GST).
+            for (String aggregatorLine : new String[]{
+                    Receipt.aggregatorLine(receiptJson.getAggregatorName(), receiptJson.getAggregatorOtp(), "OTP"),
+                    Receipt.aggregatorLine(receiptJson.getAggregatorName(), receiptJson.getAggregatorOrderId(), "Order ID")}) {
+                if (aggregatorLine != null) {
+                    canvas.drawText(aggregatorLine, width / 2, currentY + lineFHeight, paint);
+                    currentY += lineFHeight;
+                }
+            }
+            currentY = drawAggregatorOrderIdQr(canvas, paint, receiptJson.getAggregatorOrderId(), width, currentY, sectionSpacing);
             currentY += lineFHeight;
 
             String reviewQRLink = receiptJson.getReviewQRLink() != null ? receiptJson.getReviewQRLink() : "";
@@ -5123,7 +5205,10 @@ public class PrintUtil {
                 currentY += footerSize;
             }
 
-            String orderTypeGroup = receiptJson.getOrderTypeGroup();
+            // UrbanPiper (lead, 30 Nov): the platform ("Zomato" / "Swiggy") heads the receipt like the KOT, not
+            // Delivery / Pickup. aggregatorName is only sent for Swiggy / Zomato orders.
+            String aggregator = receiptJson.getAggregatorName() != null ? receiptJson.getAggregatorName().trim() : "";
+            String orderTypeGroup = !aggregator.isEmpty() ? aggregator : receiptJson.getOrderTypeGroup();
             String orderTable = receiptJson.getTableName();
             if (orderTypeGroup != null && !orderTypeGroup.trim().isEmpty()) {
                 String oTypeGroup = orderTypeGroup;
@@ -5561,6 +5646,16 @@ public class PrintUtil {
                 canvas.drawText("Customer GST No: " + customerGstNo, width / 2, currentY + lineFHeight, paint);
                 currentY += lineFHeight;
             }
+            // Zomato (via UrbanPiper) rider OTP + channel order id, each only when present (independent of GST).
+            for (String aggregatorLine : new String[]{
+                    Receipt.aggregatorLine(receiptJson.getAggregatorName(), receiptJson.getAggregatorOtp(), "OTP"),
+                    Receipt.aggregatorLine(receiptJson.getAggregatorName(), receiptJson.getAggregatorOrderId(), "Order ID")}) {
+                if (aggregatorLine != null) {
+                    canvas.drawText(aggregatorLine, width / 2, currentY + lineFHeight, paint);
+                    currentY += lineFHeight;
+                }
+            }
+            currentY = drawAggregatorOrderIdQr(canvas, paint, receiptJson.getAggregatorOrderId(), width, currentY, sectionSpacing);
             currentY += lineFHeight;
 
             String reviewQRLink = receiptJson.getReviewQRLink() != null ? receiptJson.getReviewQRLink() : "";
@@ -5705,6 +5800,15 @@ public class PrintUtil {
                 printerCommands.printText("Customer GST No: " + receipt.getCustomerGstNo() + "\n",
                         EscPosPrinterCommands.TEXT_WEIGHT_BOLD);
             }
+            // Zomato (via UrbanPiper) rider OTP + channel order id, each only when present (independent of GST).
+            for (String aggregatorLine : new String[]{
+                    Receipt.aggregatorLine(receipt.getAggregatorName(), receipt.getAggregatorOtp(), "OTP"),
+                    Receipt.aggregatorLine(receipt.getAggregatorName(), receipt.getAggregatorOrderId(), "Order ID")}) {
+                if (aggregatorLine != null) {
+                    printerCommands.printText(aggregatorLine + "\n", EscPosPrinterCommands.TEXT_WEIGHT_BOLD);
+                }
+            }
+            printAggregatorOrderIdQr(printerCommands, receipt.getAggregatorOrderId(), EscPosPrinterCommands.TEXT_ALIGN_LEFT);
 
             // Print payment type
             if (receipt.getPaymentType() != null && !receipt.getPaymentType().isEmpty()) {

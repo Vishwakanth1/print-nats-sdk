@@ -7,6 +7,10 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.WriterException;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
 import com.magilhub.printnats.android.legacy.escpos.EscPosPrinterCommands;
 import com.magilhub.printnats.render.KotLineDesc;
 import com.magilhub.printnats.spi.KotBitmapRenderer;
@@ -36,6 +40,9 @@ public final class T6KotBitmapRenderer implements KotBitmapRenderer {
     private static final float T6_PX_MODIFIER = 28f;
     private static final float T6_PX_META = 26f;
     private static final int T6_DIVIDER_PX = 16;
+    /** Aggregator order-id QR: square side and the gap around it (fits 58mm's 432 px bitmap). */
+    private static final int T6_QR_PX = 220;
+    private static final int T6_QR_GAP_PX = 16;
 
     private final Context context;
 
@@ -76,7 +83,8 @@ public final class T6KotBitmapRenderer implements KotBitmapRenderer {
 
         // Layout pass: one entry per printed row (null text = divider).
         List<String> rowText = new ArrayList<>();
-        List<float[]> rowStyle = new ArrayList<>(); // {px, typefaceIndex, centre}
+        List<float[]> rowStyle = new ArrayList<>(); // {px, typefaceIndex, centre}; {-1, qrIndex} = QR row
+        List<Bitmap> qrs = new ArrayList<>();
         int height = margin;
         for (KotLineDesc d : lines) {
             String text = d.text == null ? "" : d.text;
@@ -84,6 +92,17 @@ public final class T6KotBitmapRenderer implements KotBitmapRenderer {
                 rowText.add(null);
                 rowStyle.add(null);
                 height += T6_DIVIDER_PX;
+                continue;
+            }
+            if (d.size == KotLineDesc.QR) {
+                // Aggregator order-id QR: a centred square, counted in the bitmap height like a text row.
+                Bitmap qr = qrBitmap(text, T6_QR_PX);
+                if (qr != null) {
+                    rowText.add(text);
+                    rowStyle.add(new float[]{-1, qrs.size()});
+                    qrs.add(qr);
+                    height += T6_QR_PX + T6_QR_GAP_PX;
+                }
                 continue;
             }
             float px;
@@ -97,6 +116,13 @@ public final class T6KotBitmapRenderer implements KotBitmapRenderer {
             }
             paint.setTextSize(px);
             paint.setTypeface(face == 2 ? semiBold : face == 1 ? medium : regular);
+            if (text.contains(KotLineDesc.LEFT_RIGHT)) {
+                // One row: left part at the margin, right part right-aligned (e.g. order time | Printed).
+                rowText.add(text);
+                rowStyle.add(new float[]{px, face, 2});
+                height += Math.round(px * 1.25f);
+                continue;
+            }
             for (String row : wrapT6Text(text, paint, contentWidth)) {
                 rowText.add(row);
                 rowStyle.add(new float[]{px, face, d.center ? 1 : 0});
@@ -123,14 +149,45 @@ public final class T6KotBitmapRenderer implements KotBitmapRenderer {
                 continue;
             }
             float[] style = rowStyle.get(i);
+            if (style[0] < 0) {
+                Bitmap qr = qrs.get((int) style[1]);
+                canvas.drawBitmap(qr, (width - T6_QR_PX) / 2f, y + T6_QR_GAP_PX / 2f, paint);
+                qr.recycle();
+                y += T6_QR_PX + T6_QR_GAP_PX;
+                continue;
+            }
             int face = (int) style[1];
             paint.setTextSize(style[0]);
             paint.setTypeface(face == 2 ? semiBold : face == 1 ? medium : regular);
+            if (style[2] == 2) {
+                int cut = row.indexOf(KotLineDesc.LEFT_RIGHT);
+                String left = row.substring(0, cut), right = row.substring(cut + KotLineDesc.LEFT_RIGHT.length());
+                canvas.drawText(left, margin, y + style[0], paint);
+                canvas.drawText(right, Math.max(margin, width - margin - paint.measureText(right)), y + style[0], paint);
+                y += Math.round(style[0] * 1.25f);
+                continue;
+            }
             float x = style[2] == 1 ? (width - paint.measureText(row)) / 2f : margin;
             canvas.drawText(row, Math.max(margin, x), y + style[0], paint);
             y += Math.round(style[0] * 1.25f);
         }
         return bitmap;
+    }
+
+    /** {@code size}x{@code size} black-on-white QR of {@code text} (zxing, as PrintUtil.generateQr); null if it can't encode. */
+    private static Bitmap qrBitmap(String text, int size) {
+        try {
+            BitMatrix m = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size);
+            Bitmap bmp = Bitmap.createBitmap(m.getWidth(), m.getHeight(), Bitmap.Config.ARGB_8888);
+            for (int x = 0; x < m.getWidth(); x++) {
+                for (int y = 0; y < m.getHeight(); y++) {
+                    bmp.setPixel(x, y, m.get(x, y) ? Color.BLACK : Color.WHITE);
+                }
+            }
+            return bmp;
+        } catch (WriterException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** Word-wraps `text` to `maxWidth` px, keeping its leading indent on every wrapped row. */

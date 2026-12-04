@@ -128,6 +128,33 @@ public final class EscPosWriter {
         return this;
     }
 
+    /**
+     * Printer-side QR code (model 2, GS ( k) of {@code text} — the exact byte sequence of DantSu
+     * {@code EscPosPrinterCommands.printQRCode(QRCODE_2, text, size)}. {@code size} = module dots, 1..16.
+     */
+    public EscPosWriter printQrCode(String text, int size) {
+        if (size < 1) size = 1;
+        else if (size > 16) size = 16;
+        byte[] textBytes;
+        try {
+            textBytes = text.getBytes("UTF-8");
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+        int commandLength = textBytes.length + 3;
+        int pL = commandLength % 256;
+        int pH = commandLength / 256;
+        raw(new byte[]{0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00});
+        raw(new byte[]{0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, (byte) size});
+        raw(new byte[]{0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x30});
+        byte[] store = new byte[textBytes.length + 8];
+        System.arraycopy(new byte[]{0x1D, 0x28, 0x6B, (byte) pL, (byte) pH, 0x31, 0x50, 0x30}, 0, store, 0, 8);
+        System.arraycopy(textBytes, 0, store, 8, textBytes.length);
+        raw(store);
+        raw(new byte[]{0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30});
+        return this;
+    }
+
     public EscPosWriter cutPaper() {
         raw(new byte[]{0x1D, 0x56, 0x01});
         return this;

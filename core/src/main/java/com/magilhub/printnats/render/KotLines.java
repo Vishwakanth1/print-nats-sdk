@@ -59,7 +59,10 @@ public final class KotLines {
 
         boolean hasBuzzer = receipt.getBuzzerNo() != null && !receipt.getBuzzerNo().trim().isEmpty();
         boolean hasTable = notEmpty(receipt.getTableName());
-        boolean hasServer = notEmpty(receipt.getServerStaffName());
+        // CRWN-887: a Swiggy / Zomato KOT prints the accepting staff only when "show staff name on KOT" is on.
+        // Other orders keep printing the server whenever there is one, as before.
+        boolean hasServer = notEmpty(receipt.getServerStaffName())
+                && (!receipt.isUrbanPiperOrder() || "true".equalsIgnoreCase(String.valueOf(receipt.getShowStaffNameInKOT())));
         // Template 6 text mode: ORDER, order type, Ticket #, Order #, REPRINT in bold Font A 1x1 (size2),
         // like the items — one key size for all of them. In image mode the head lines (ORDER, order type)
         // get their own, larger role so the rasteriser can draw them above the key lines.
@@ -69,7 +72,10 @@ public final class KotLines {
         // Header
         L.add(new KotLineDesc(isStation ? stationName + " KOT" : "Master KOT", false, true, false));
         L.add(new KotLineDesc(equalLine, false, true, false));
-        if (orderHeader) {
+        boolean upKot = receipt.isUrbanPiperOrder();
+        if (orderHeader && upKot) {
+            // UrbanPiper (lead, 30 Nov): no "ORDER: -" line — a Swiggy / Zomato ticket has no buzzer or table.
+        } else if (orderHeader) {
             // Template 6: the ticket is called by its buzzer, else its table ("-" when neither).
             String orderRef = hasBuzzer ? receipt.getBuzzerNo().trim()
                     : hasTable ? receipt.getTableName().toString() : "-";
@@ -86,19 +92,32 @@ public final class KotLines {
         } else if (receipt.getIsScheduled()) {
             L.add(new KotLineDesc("SCHEDULED ORDER", itemSize, true, true));
         }
-        if (notEmpty(receipt.getOrderSourceName())) {
+        if (upKot && notEmpty(receipt.getUrbanPiperPlatform())) {
+            // UrbanPiper (lead, 30 Nov): the platform at the top ("Zomato" / "Swiggy"), not Delivery / Pickup.
+            L.add(new KotLineDesc(caseText(receipt.getUrbanPiperPlatform(), upperItem), headSize, true, true));
+        } else if (notEmpty(receipt.getOrderSourceName())) {
             L.add(new KotLineDesc(caseText(receipt.getOrderSourceName().toString(), upperItem), headSize, true, true));
         } else {
             L.add(new KotLineDesc(caseText(receipt.getOrderTypeGroup(), upperItem), headSize, true, true));
         }
         if (notEmpty(receipt.getEtaDate()) && receipt.getIsScheduled()) {
-            L.add(new KotLineDesc("Pickup " + receipt.getEtaDate(), itemSize, true, true));
+            L.add(new KotLineDesc(receipt.scheduledTimeLabel() + " " + receipt.getEtaDate(), itemSize, true, true));
         }
         if (!receipt.isPaymentDone() && notEmpty(receipt.getShowPaymentStatus())
                 && receipt.getShowPaymentStatus().toString().equalsIgnoreCase("true")) {
             L.add(new KotLineDesc("UP", itemSize, true, false));
         }
-        if (orderHeader) {
+        if (orderHeader && upKot) {
+            // UrbanPiper (lead, 30 Nov): order time on the left, printed time on the right, one line; no Sent.
+            String printed = "Printed: " + new SimpleDateFormat("hh:mm a", Locale.US).format(new Date(nowMillis));
+            String ordered = receipt.getOrderDate() + " " + receipt.getOrderTime();
+            L.add(new KotLineDesc(imageMode ? ordered + KotLineDesc.LEFT_RIGHT + printed : kotLeftRight(ordered, printed, maxer),
+                    KotLineDesc.SIZE_NORMAL, false, false));
+            if (hasServer) {
+                L.add(new KotLineDesc(dashedLine, false, false, false));
+                L.add(new KotLineDesc("Server: " + receipt.getServerStaffName(), keySize, true, false));
+            }
+        } else if (orderHeader) {
             L.add(new KotLineDesc(receipt.getOrderDate() + " " + receipt.getOrderTime(),
                     KotLineDesc.SIZE_NORMAL, false, false));
             // Date / Printed / Sent are left-aligned (ORDER, order type and Server stay centred).
@@ -190,7 +209,9 @@ public final class KotLines {
                     }
                 }
                 if (item.getComment() != null && !item.getComment().isEmpty()) {
-                    L.add(new KotLineDesc(noteIndent + applyItemCase(item.getComment(), itemTextCase, upperItem), modifierSize, false, true));
+                    String note = applyItemCase(item.getComment(), itemTextCase, upperItem);
+                    if (notEmpty(receipt.getAggregatorName())) note = "Note: " + note;
+                    L.add(new KotLineDesc(noteIndent + note, modifierSize, false, true));
                 }
             }
             if (ci < cats.size() - 1) L.add(new KotLineDesc(dashedLine, false, false, false));
@@ -227,6 +248,17 @@ public final class KotLines {
         // Template 6 prints the buzzer in its ORDER line already.
         if (hasBuzzer && !orderHeader) {
             L.add(new KotLineDesc("  Buzzer #: " + receipt.getBuzzerNo(), itemSize, true, true));
+        }
+        // Zomato (via UrbanPiper) rider OTP + channel order id, bold like the buzzer / Order # lines.
+        String aggIndent = orderHeader ? "" : "  ";
+        int aggSize = orderHeader ? keySize : itemSize;
+        if (receipt.aggregatorOtpLine() != null) {
+            L.add(new KotLineDesc(aggIndent + receipt.aggregatorOtpLine(), aggSize, true, true));
+        }
+        if (receipt.aggregatorOrderIdLine() != null) {
+            L.add(new KotLineDesc(aggIndent + receipt.aggregatorOrderIdLine(), aggSize, true, true));
+            // ...and a centred QR of the order id itself (plain text) right under it.
+            L.add(new KotLineDesc(receipt.getAggregatorOrderId().trim(), KotLineDesc.QR, true, false));
         }
         if (orderHeader && !receipt.getIsAutoPrint()) {
             L.add(new KotLineDesc("*** REPRINT ***", keySize, true, true));
