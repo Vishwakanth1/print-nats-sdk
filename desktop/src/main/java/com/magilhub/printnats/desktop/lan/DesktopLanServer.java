@@ -95,10 +95,7 @@ public final class DesktopLanServer {
         try {
             for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
                 if (!ni.isUp() || ni.isLoopback() || ni.isVirtual() || ni.isPointToPoint()) continue;
-                String name = ni.getName().toLowerCase();
-                // VPN / VM / container adapters are not the shop network
-                if (name.startsWith("utun") || name.startsWith("docker") || name.startsWith("vbox")
-                        || name.startsWith("vmnet") || name.startsWith("bridge")) continue;
+                if (isVirtualAdapter(ni.getName(), ni.getDisplayName())) continue;
                 for (InetAddress a : Collections.list(ni.getInetAddresses())) {
                     if (!(a instanceof Inet4Address) || a.isLoopbackAddress() || a.isLinkLocalAddress()) continue;
                     if (a.isSiteLocalAddress()) return a.getHostAddress();
@@ -109,6 +106,18 @@ public final class DesktopLanServer {
             // no interfaces
         }
         return best;
+    }
+
+    /** VPN / VM / container adapters are not the shop network. On Windows Java names every adapter ethN / wlanN, so the display name decides. */
+    static boolean isVirtualAdapter(String name, String displayName) {
+        String n = name == null ? "" : name.toLowerCase();
+        if (n.startsWith("utun") || n.startsWith("docker") || n.startsWith("vbox") || n.startsWith("vmnet")
+                || n.startsWith("bridge") || n.startsWith("veth")) return true;
+        String d = displayName == null ? "" : displayName.toLowerCase();
+        return d.contains("virtual") || d.contains("virtualbox") || d.contains("vmware") || d.contains("hyper-v")
+                || d.contains("vethernet") || d.contains("wsl") || d.contains("docker") || d.contains("tap-")
+                || d.contains("vpn") || d.contains("tailscale") || d.contains("zerotier") || d.contains("hamachi")
+                || d.contains("bluetooth");
     }
 
     static String findBinary() {
