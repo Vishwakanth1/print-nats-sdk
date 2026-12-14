@@ -592,7 +592,8 @@ public final class NatsClient {
                 }
                 if (config.testMode) provisionForTest(nc);
 
-                JetStreamSubscription sub = bindPrintConsumer(nc, js);
+                JetStreamSubscription sub = bindPrintConsumerKeepingConnection(nc, js);
+                if (sub == null) break;
                 emitConnectionEvent("subscribed", "stream=" + config.streamName + " consumer=" + config.consumer());
                 backoff = config.initialBackoffMs;
                 if (config.subscribeStatus) startStatusSubscriptions(js);
@@ -681,13 +682,35 @@ public final class NatsClient {
         }
     }
 
+    /** Binds the print consumer, retrying on the same connection so the host durables stay bound; null once stopped. */
+    private JetStreamSubscription bindPrintConsumerKeepingConnection(Connection nc, JetStream js) throws Exception {
+        long wait = config.initialBackoffMs;
+        while (running.get()) {
+            try {
+                return bindPrintConsumer(nc, js);
+            } catch (IllegalArgumentException | JetStreamApiException bindFailed) {
+                if (config.testMode || nc.getStatus() == Connection.Status.CLOSED) throw bindFailed;
+                emitConnectionEvent("print_bind_failed", bindFailed + ", retrying in " + wait + "ms");
+                Thread.sleep(wait);
+                wait = Math.min(wait * 2, config.maxBackoffMs);
+            }
+        }
+        return null;
+    }
+
+    /** jnats SUB-90012: the durable push consumer already has a live subscription on the server. */
+    static boolean isAlreadyBound(Throwable t) {
+        String m = t == null ? null : t.getMessage();
+        return m != null && (m.contains("SUB-90012") || m.contains("already bound"));
+    }
+
     private JetStreamSubscription bindPrintConsumer(Connection nc, JetStream js) throws Exception {
         PushSubscribeOptions so = PushSubscribeOptions.bind(config.streamName, config.consumer());
         try {
             return js.subscribe(null, so);
         } catch (IllegalArgumentException | JetStreamApiException bindFailed) {
             // jnats throws IllegalArgumentException client-side for "consumer not found, required in bind mode".
-            if (config.testMode) throw bindFailed;
+            if (config.testMode || isAlreadyBound(bindFailed)) throw bindFailed;
             emitConnectionEvent("consumer_missing", "self-provisioning consumer only on " + config.streamName);
             nc.jetStreamManagement().addOrUpdateConsumer(config.streamName, consumerConfig());
             return js.subscribe(null, so);
