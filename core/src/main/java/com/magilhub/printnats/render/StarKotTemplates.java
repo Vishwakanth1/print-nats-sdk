@@ -147,7 +147,7 @@ public final class StarKotTemplates {
                 builder.appendInvert(( "\n"+receipt.getOrderSourceName()).getBytes(encoding));
             } else {
                 builder.appendMultiple(2, 2);
-                String orderType = "\n" + receipt.getOrderTypeGroup();
+                String orderType = "\n" + KotText.orderTypeHeadline(receipt);
                 //builder.appendMultiple(orderType.getBytes(encoding), 2, 2);
                 builder.appendInvert((orderType).getBytes(encoding));
             }
@@ -452,7 +452,7 @@ public final class StarKotTemplates {
             String equalDashLine = String.valueOf(new char[lineWidth]).replace("\0", "=");
             String station = isStation ?  stationName+" KOT"  : "Master KOT";
             String serverName = "Server: "+receipt.getServerStaffName();
-            String orderTypeGroup = receipt.getOrderTypeGroup();
+            String orderTypeGroup = KotText.orderTypeHeadline(receipt);
             String orderSectionName = "";//orderTypeGroup.equalsIgnoreCase("D") ?  ""  : "";
             String orderDate = receipt.getOrderDate();
             String orderTime = receipt.getOrderTime();
@@ -877,7 +877,7 @@ public final class StarKotTemplates {
             String equalDashLine = String.valueOf(new char[lineWidth]).replace("\0", "=");
             String station = isStation ?  stationName+" KOT"  : "Master KOT";
             String serverName = "Server: "+receipt.getServerStaffName();
-            String orderTypeGroup = receipt.getOrderTypeGroup();
+            String orderTypeGroup = KotText.orderTypeHeadline(receipt);
             String orderSectionName = "";//orderTypeGroup.equalsIgnoreCase("D") ?  ""  : "";
             String orderDate = receipt.getOrderDate();
             String orderTime = receipt.getOrderTime();
@@ -1319,7 +1319,7 @@ public final class StarKotTemplates {
             String equalDashLine = String.valueOf(new char[lineWidth]).replace("\0", "=");
             String station = isStation ?  stationName+" KOT"  : "Master KOT";
             String serverName = "Server: "+receipt.getServerStaffName();
-            String orderTypeGroup = receipt.getOrderTypeGroup();
+            String orderTypeGroup = KotText.orderTypeHeadline(receipt);
             String orderSectionName = "";
             String orderDate = receipt.getOrderDate();
             String orderTime = receipt.getOrderTime();
@@ -2082,7 +2082,7 @@ public final class StarKotTemplates {
             String equalDashLine = String.valueOf(new char[lineWidth]).replace("\0", "=");
             String station = isStation ?  stationName+" KOT"  : "Master KOT";
             String serverName = "Server: "+receipt.getServerStaffName();
-            String orderTypeGroup = receipt.getOrderTypeGroup();
+            String orderTypeGroup = KotText.orderTypeHeadline(receipt);
             String orderSectionName = "";
             String orderDate = receipt.getOrderDate();
             String orderTime = receipt.getOrderTime();

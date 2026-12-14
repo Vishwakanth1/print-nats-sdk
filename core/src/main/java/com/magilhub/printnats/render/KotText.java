@@ -24,6 +24,12 @@ public final class KotText {
         return upper ? s.toUpperCase() : s;
     }
 
+    /** KOT headline when the order has no source name: the UrbanPiper platform ("Swiggy" / "Zomato"), else the order type. */
+    public static String orderTypeHeadline(Receipt receipt) {
+        if (receipt.isUrbanPiperOrder() && notEmpty(receipt.getUrbanPiperPlatform())) return receipt.getUrbanPiperPlatform();
+        return receipt.getOrderTypeGroup();
+    }
+
     /** Item text case: "title" | "upper" | "lower"; falls back to legacy upper/lower. */
     public static String applyItemCase(String s, String textCase, boolean upperFallback) {
         if (s == null) return "";

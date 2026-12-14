@@ -232,7 +232,7 @@ public final class ThermalKotRenderer {
         if (notEmpty(receipt.getOrderSourceName())) {
             w.printText("\n" + receipt.getOrderSourceName(), dw);
         } else {
-            w.printText("\n" + receipt.getOrderTypeGroup(), dw);
+            w.printText("\n" + KotText.orderTypeHeadline(receipt), dw);
             if (!receipt.isPaymentDone() && notEmpty(receipt.getShowPaymentStatus())
                     && receipt.getShowPaymentStatus().equalsIgnoreCase("true")) {
                 w.printText("(UP)\n", dw);
