@@ -339,7 +339,9 @@ final class DurableConsumers {
             deliverGroup = cc.getDeliverGroup();
             if (!d.filterSubject.equals(cc.getFilterSubject())) {
                 jsm.addOrUpdateConsumer(d.stream, ConsumerConfiguration.builder(cc).filterSubject(d.filterSubject).build());
+                cc = jsm.getConsumerInfo(d.stream, d.name).getConsumerConfiguration();
             }
+            updateDeliveryLimits(jsm, d, cc);
         }
         final long gen = generation.get();
         MessageHandler handler = new MessageHandler() {
@@ -365,6 +367,25 @@ final class DurableConsumers {
             d.deliverGroup = deliverGroup;
         }
         events.emit("durable_bound", d.name);
+    }
+
+    /** Applies the host's max deliveries and backoff to a consumer created with older ones; a refusal keeps the old. */
+    private void updateDeliveryLimits(JetStreamManagement jsm, Durable d, ConsumerConfiguration cc) throws IOException {
+        DurableOptions o = d.options;
+        boolean maxDeliverDiffers = o.maxDeliver > 0 && cc.getMaxDeliver() != o.maxDeliver;
+        List<Duration> backoff = new ArrayList<>();
+        if (o.backoffMs != null) for (long ms : o.backoffMs) backoff.add(Duration.ofMillis(ms));
+        boolean backoffDiffers = !backoff.isEmpty() && !backoff.equals(cc.getBackoff());
+        if (!maxDeliverDiffers && !backoffDiffers) return;
+        ConsumerConfiguration.Builder b = ConsumerConfiguration.builder(cc);
+        if (maxDeliverDiffers) b.maxDeliver(o.maxDeliver);
+        if (backoffDiffers) b.backoff(backoff.toArray(new Duration[0]));
+        try {
+            jsm.addOrUpdateConsumer(d.stream, b.build());
+            events.emit("durable_updated", d.name + " maxDeliver=" + o.maxDeliver);
+        } catch (JetStreamApiException refused) {
+            events.emit("durable_update_failed", d.name + ": " + refused.getMessage());
+        }
     }
 
     private void createConsumer(Connection nc, Durable d, String deliverSubject, String deliverGroup,
