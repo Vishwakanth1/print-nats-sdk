@@ -75,6 +75,8 @@ public final class NatsServerRule extends ExternalResource {
     }
 
     private static String find() {
+        String env = System.getenv("NATS_SERVER");
+        if (env != null && new File(env).canExecute()) return env;
         for (String p : new String[]{"/opt/homebrew/bin/nats-server", "/usr/local/bin/nats-server", "/usr/bin/nats-server"}) {
             if (new File(p).canExecute()) return p;
         }

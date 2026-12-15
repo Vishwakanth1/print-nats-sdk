@@ -88,6 +88,11 @@ public class DurableConsumersIT {
         return new String(m.data, StandardCharsets.UTF_8);
     }
 
+    private Connection be() throws Exception {
+        if (be == null) be = Nats.connect(server.url());
+        return be;
+    }
+
     private long streamCount() throws Exception {
         if (be == null) be = Nats.connect(server.url());
         return be.jetStreamManagement().getStreamInfo(STREAM).getStreamState().getMsgCount();
@@ -208,6 +213,34 @@ public class DurableConsumersIT {
             client.ackDurable(m.token);
         }
         assertEquals("only messages after creation", java.util.Collections.singletonList("after"), got);
+    }
+
+    @Test
+    public void existingConsumerTakesTheNewDeliveryLimit() throws Exception {
+        DurableOptions old = new DurableOptions();
+        old.maxDeliver = 10;
+        old.backoffMs = new long[]{10_000, 30_000};
+        NatsClient first = start();
+        first.startDurable(STREAM, "D1-event", SUBJECT, old, collect);
+        first.stop();
+
+        DurableOptions now = new DurableOptions();
+        now.maxDeliver = 130;
+        now.backoffMs = new long[]{10_000, 30_000};
+        NatsClient client = start();
+        client.startDurable(STREAM, "D1-event", SUBJECT, now, collect);
+        awaitEvent("durable_bound");
+        assertEquals(130, be().jetStreamManagement().getConsumerInfo(STREAM, "D1-event").getConsumerConfiguration().getMaxDeliver());
+
+        client.publishDurable(SUBJECT, b("order"), "evt-order");
+        DurableMessage m = null;
+        for (int i = 0; i < 12; i++) {
+            m = received.poll(5, TimeUnit.SECONDS);
+            assertNotNull("delivery " + (i + 1) + " past the old limit of 10", m);
+            if (i < 11) assertTrue(client.nakDurable(m.token, 0));
+        }
+        assertEquals(12, m.deliveredCount);
+        assertTrue(client.ackDurable(m.token));
     }
 
     @Test
